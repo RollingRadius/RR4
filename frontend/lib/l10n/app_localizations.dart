@@ -7052,12 +7052,6 @@ abstract class AppLocalizations {
   /// **'Hire request approved'**
   String get rrQuickAddHireApproved;
 
-  /// No description provided for @rrQuickAddHireEmpty.
-  ///
-  /// In en, this message translates to:
-  /// **'No pending hire requests'**
-  String get rrQuickAddHireEmpty;
-
   /// No description provided for @rrQuickAddHireLoadFailed.
   ///
   /// In en, this message translates to:
@@ -7256,12 +7250,6 @@ abstract class AppLocalizations {
   /// **'Request Time Period'**
   String get rrQuickAddRequestTimePeriod;
 
-  /// No description provided for @rrQuickAddRequestedByLine.
-  ///
-  /// In en, this message translates to:
-  /// **'Requested by: {value}'**
-  String rrQuickAddRequestedByLine(String value);
-
   /// No description provided for @rrQuickAddRequestedRangeArrow.
   ///
   /// In en, this message translates to:
@@ -7417,12 +7405,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add New Vehicle'**
   String get rrQuickAddVehicleTitle;
-
-  /// No description provided for @rrQuickAddYourFleet.
-  ///
-  /// In en, this message translates to:
-  /// **'Your fleet'**
-  String get rrQuickAddYourFleet;
 
   /// No description provided for @loadsBrowserCompany.
   ///
@@ -12757,6 +12739,294 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'booking cancelled on this trip'**
   String get bookingRebookCancelledTag;
+
+  /// Hire list status filter: every status
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get rrHireFilterAll;
+
+  /// No description provided for @rrHireListEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No hire requests'**
+  String get rrHireListEmpty;
+
+  /// Button on an approved truck hire: ends the hire (RR's terminate)
+  ///
+  /// In en, this message translates to:
+  /// **'Terminate'**
+  String get rrHireTerminate;
+
+  /// No description provided for @rrHireTerminationDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Termination date'**
+  String get rrHireTerminationDate;
+
+  /// No description provided for @rrHireTerminated.
+  ///
+  /// In en, this message translates to:
+  /// **'Hire terminated'**
+  String get rrHireTerminated;
+
+  /// Add Vehicle: the company list loads after the owner is picked
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the owner first'**
+  String get rrVehicleOwnerFirst;
+
+  /// No description provided for @rrVehicleBodySection.
+  ///
+  /// In en, this message translates to:
+  /// **'Truck body'**
+  String get rrVehicleBodySection;
+
+  /// No description provided for @rrVehicleWheels.
+  ///
+  /// In en, this message translates to:
+  /// **'Number of wheels'**
+  String get rrVehicleWheels;
+
+  /// No description provided for @rrVehicleAxle.
+  ///
+  /// In en, this message translates to:
+  /// **'Axle type'**
+  String get rrVehicleAxle;
+
+  /// No description provided for @rrVehicleCapacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Carrying capacity'**
+  String get rrVehicleCapacity;
+
+  /// Unit of the carrying capacity (RR's list, e.g. KG)
+  ///
+  /// In en, this message translates to:
+  /// **'Unit'**
+  String get rrVehicleCapacityUnit;
+
+  /// No description provided for @rrVehicleCapacityRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter between 100 and 70000'**
+  String get rrVehicleCapacityRange;
+
+  /// No description provided for @rrVehicleLength.
+  ///
+  /// In en, this message translates to:
+  /// **'Body length (feet)'**
+  String get rrVehicleLength;
+
+  /// No description provided for @rrVehicleHeight.
+  ///
+  /// In en, this message translates to:
+  /// **'Body height (feet)'**
+  String get rrVehicleHeight;
+
+  /// Add Vehicle: where the truck operates (RR web's travel locations)
+  ///
+  /// In en, this message translates to:
+  /// **'Travel locations'**
+  String get rrVehicleTravelSection;
+
+  /// No description provided for @rrVehicleLocationType.
+  ///
+  /// In en, this message translates to:
+  /// **'Location type'**
+  String get rrVehicleLocationType;
+
+  /// Purpose of a travel location (Head Office, Branch...)
+  ///
+  /// In en, this message translates to:
+  /// **'Purpose'**
+  String get rrVehicleLocationPurpose;
+
+  /// No description provided for @rrVehicleLocationState.
+  ///
+  /// In en, this message translates to:
+  /// **'State'**
+  String get rrVehicleLocationState;
+
+  /// No description provided for @rrVehicleLocationCity.
+  ///
+  /// In en, this message translates to:
+  /// **'City'**
+  String get rrVehicleLocationCity;
+
+  /// No description provided for @rrVehiclePurposeHeadOffice.
+  ///
+  /// In en, this message translates to:
+  /// **'Head Office'**
+  String get rrVehiclePurposeHeadOffice;
+
+  /// No description provided for @rrVehiclePurposeOperational.
+  ///
+  /// In en, this message translates to:
+  /// **'Operational Location'**
+  String get rrVehiclePurposeOperational;
+
+  /// No description provided for @rrVehiclePurposeBranch.
+  ///
+  /// In en, this message translates to:
+  /// **'Branch'**
+  String get rrVehiclePurposeBranch;
+
+  /// No description provided for @rrVehiclePurposeWarehouse.
+  ///
+  /// In en, this message translates to:
+  /// **'Warehouse'**
+  String get rrVehiclePurposeWarehouse;
+
+  /// No description provided for @rrVehiclePurposeOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get rrVehiclePurposeOther;
+
+  /// No description provided for @rrVehicleAddLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Add location'**
+  String get rrVehicleAddLocation;
+
+  /// No description provided for @rrVehicleRemoveLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove location'**
+  String get rrVehicleRemoveLocation;
+
+  /// No description provided for @rrVehicleSelectState.
+  ///
+  /// In en, this message translates to:
+  /// **'Please select the state'**
+  String get rrVehicleSelectState;
+
+  /// No description provided for @rrVehicleSelectCity.
+  ///
+  /// In en, this message translates to:
+  /// **'Please select the city'**
+  String get rrVehicleSelectCity;
+
+  /// Add Vehicle top-right button: create a new vehicle engine model in RR
+  ///
+  /// In en, this message translates to:
+  /// **'Create model'**
+  String get rrModelCreateButton;
+
+  /// No description provided for @rrModelCreateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Create vehicle model'**
+  String get rrModelCreateTitle;
+
+  /// No description provided for @rrModelName.
+  ///
+  /// In en, this message translates to:
+  /// **'Model name'**
+  String get rrModelName;
+
+  /// No description provided for @rrModelMaker.
+  ///
+  /// In en, this message translates to:
+  /// **'Engine maker company'**
+  String get rrModelMaker;
+
+  /// No description provided for @rrModelSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle type by size'**
+  String get rrModelSize;
+
+  /// No description provided for @rrModelCabin.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle type by cabin location'**
+  String get rrModelCabin;
+
+  /// No description provided for @rrModelMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle type by mode of travel'**
+  String get rrModelMode;
+
+  /// No description provided for @rrModelEmission.
+  ///
+  /// In en, this message translates to:
+  /// **'Emission standard'**
+  String get rrModelEmission;
+
+  /// No description provided for @rrModelWeight.
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed material weight (kg)'**
+  String get rrModelWeight;
+
+  /// No description provided for @rrModelEngineCc.
+  ///
+  /// In en, this message translates to:
+  /// **'Engine capacity (cc)'**
+  String get rrModelEngineCc;
+
+  /// No description provided for @rrModelHorsePower.
+  ///
+  /// In en, this message translates to:
+  /// **'Max engine output (HP)'**
+  String get rrModelHorsePower;
+
+  /// No description provided for @rrModelTorque.
+  ///
+  /// In en, this message translates to:
+  /// **'Max torque'**
+  String get rrModelTorque;
+
+  /// No description provided for @rrModelRpm.
+  ///
+  /// In en, this message translates to:
+  /// **'Max engine output RPM'**
+  String get rrModelRpm;
+
+  /// No description provided for @rrModelSeats.
+  ///
+  /// In en, this message translates to:
+  /// **'Seating capacity'**
+  String get rrModelSeats;
+
+  /// No description provided for @rrModelSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save model'**
+  String get rrModelSave;
+
+  /// No description provided for @rrModelRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Required'**
+  String get rrModelRequired;
+
+  /// No description provided for @rrModelSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The model could not be saved. Please try again.'**
+  String get rrModelSaveFailed;
+
+  /// No description provided for @rrModelNoConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the server - check the internet and try again.'**
+  String get rrModelNoConnection;
+
+  /// No description provided for @rrModelCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Model {name} created'**
+  String rrModelCreated(String name);
+
+  /// No description provided for @rrModelRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter between {min} and {max}'**
+  String rrModelRange(String min, String max);
 }
 
 class _AppLocalizationsDelegate

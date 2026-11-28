@@ -32,6 +32,9 @@ WEIGHT_RECORDED_MSG = "The truck is loaded (weight recorded), so this booking ca
 # after a cancel; re-awarding the old offer books on its deleted purchase order (md/RR_SAME_TRUCK_REBOOK_BUG.md).
 # So after a cancel only ANOTHER owner's truck can be booked on the trip (user, 2026-11-27).
 CANCELLED_OFFER_STATUSES = ("Booking Canceled By Trip Owner", "Booking Canceled By Vehicle Owner")
+# Offers RR reuses when the same owner's truck is added again (save_potential_vehicle_to_be_hired_v2); any other status
+# makes RR refuse that owner ("booking is canceled" / "Already exists" / "removed").
+REUSABLE_OFFER_STATUSES = ("To Be Hired", "Interested", "Interested And To Be Hired", "Bidding Requested")
 PROVIDER_CANCELLED_MSG = "RR can't book this provider again on this trip. Choose another provider's truck."
 
 # Every "already sent" key of a Stage 1 document (driver, truck, owner) in trips.rr_synced_doc_urls.
@@ -137,27 +140,63 @@ async def rr_booked_offer(client: httpx.AsyncClient, token: str, rr_trip_id: str
 
 
 async def cancelled_providers(client: httpx.AsyncClient, token: str, rr_trip_id: str) -> dict | None:
-    """{"companies": [...], "users": [...]}: the truck owners whose booking on this RR trip was cancelled (by us, on
-    RR web, or by the owner). None when RR cannot be read."""
+    """Who RR won't book on this trip again - RR's two checks (bidding.py save_potential_vehicle_to_be_hired_v2 and
+    potential_vehicles/hooks.py before_insert_potential_vehicle; same in prod), user 2026-11-28:
+    - "companies" / "users": owners whose offer on the trip RR won't reuse (any status but To Be Hired / Interested /
+      Interested And To Be Hired / Bidding Requested). RR looks the offer up by the TRUCK's real owner, so none of
+      that owner's trucks can be booked.
+    - "participants": owners of EVERY offer on the trip. When the truck's owner has no offer, RR makes a new one
+      under the participant (the company / person booked to - the hirer for a hired truck) and refuses if that
+      participant already has any offer on the trip.
+    None when RR cannot be read."""
     resp = await client.get(f"{settings.RR_API_BASE}/potential_vehicles", headers=_hdr(token), params={
-        "where": json.dumps({"trip_id": rr_trip_id, "vehicle_status": {"$in": list(CANCELLED_OFFER_STATUSES)}}),
-        "projection": json.dumps({"vehicle_owner_company_id": 1, "vehicle_owner_user_id": 1}), "max_results": 50})
+        "where": json.dumps({"trip_id": rr_trip_id}),
+        "projection": json.dumps({"vehicle_owner_company_id": 1, "vehicle_owner_user_id": 1, "vehicle_status": 1}),
+        "max_results": 100})
     if resp.status_code != 200:
         return None
-    companies, users = set(), set()
+    blocked = {"companies": set(), "users": set()}
+    every = {"companies": set(), "users": set()}
     for offer in resp.json().get("_items", []):
-        if offer.get("vehicle_owner_company_id"):
-            companies.add(str(offer["vehicle_owner_company_id"]))
-        elif offer.get("vehicle_owner_user_id"):
-            users.add(str(offer["vehicle_owner_user_id"]))
-    return {"companies": sorted(companies), "users": sorted(users)}
+        kind, owner = (("companies", offer["vehicle_owner_company_id"]) if offer.get("vehicle_owner_company_id")
+                       else ("users", offer.get("vehicle_owner_user_id")))
+        if not owner:
+            continue
+        every[kind].add(str(owner))
+        if offer.get("vehicle_status") not in REUSABLE_OFFER_STATUSES:
+            blocked[kind].add(str(owner))
+    return {"companies": sorted(blocked["companies"]), "users": sorted(blocked["users"]),
+            "participants": {"companies": sorted(every["companies"]), "users": sorted(every["users"])}}
 
 
-def provider_cancelled(cancelled: dict, owner_rr_company_id: str | None, owner_rr_user_id: str | None) -> bool:
-    """True when this owner (the company, or the person with no company) already had a cancelled booking on the trip."""
-    if owner_rr_company_id:
-        return owner_rr_company_id in cancelled.get("companies", [])
-    return bool(owner_rr_user_id) and owner_rr_user_id in cancelled.get("users", [])
+async def truck_owner(client: httpx.AsyncClient, token: str, rr_vehicle_id: str) -> tuple[str | None, str | None] | None:
+    """(company id, None) or (None, person id): the truck's REAL owner in RR (`created_by_company`, else
+    `created_by`) - what RR looks the trip's offer up by (save_potential_vehicle_to_be_hired_v2), also for a HIRED
+    truck booked to its hirer. None when RR cannot be read."""
+    resp = await client.get(f"{settings.RR_API_BASE}/vehicles/{rr_vehicle_id}", headers=_hdr(token),
+                            params={"projection": json.dumps({"created_by": 1, "created_by_company": 1})})
+    if resp.status_code != 200:
+        return None
+    v = resp.json()
+    company, person = v.get("created_by_company"), v.get("created_by")
+    company = company.get("_id") if isinstance(company, dict) else company
+    person = person.get("_id") if isinstance(person, dict) else person
+    return (str(company), None) if company else (None, str(person) if person else None)
+
+
+def rebook_blocked(offers: dict, truck_owner: tuple[str | None, str | None],
+                   participant: tuple[str | None, str | None]) -> bool:
+    """True when RR would refuse booking this truck to this participant on the trip (cancelled_providers' two
+    checks): the truck's real owner has an offer RR won't reuse; or the owner has no offer and the participant
+    already has one (RR's insert check). An owner's reusable offer is reused by RR, whoever the participant is."""
+    def has(group: dict, owner) -> bool:
+        company, person = owner
+        return (company in group.get("companies", [])) if company else bool(person) and person in group.get("users", [])
+    if has(offers, truck_owner):
+        return True
+    if has(offers.get("participants", {}), truck_owner):
+        return False
+    return has(offers.get("participants", {}), participant)
 
 
 async def booking_guard(trip, client: httpx.AsyncClient, token: str) -> str | None:

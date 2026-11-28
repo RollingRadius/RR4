@@ -3855,9 +3855,6 @@ class AppLocalizationsHi extends AppLocalizations {
   String get rrQuickAddHireApproved => 'हायर रिक्वेस्ट मंज़ूर हो गई';
 
   @override
-  String get rrQuickAddHireEmpty => 'कोई पेंडिंग हायर रिक्वेस्ट नहीं';
-
-  @override
   String get rrQuickAddHireLoadFailed => 'हायर रिक्वेस्ट लोड नहीं हो सकीं';
 
   @override
@@ -3966,11 +3963,6 @@ class AppLocalizationsHi extends AppLocalizations {
   String get rrQuickAddRequestTimePeriod => 'रिक्वेस्ट की अवधि';
 
   @override
-  String rrQuickAddRequestedByLine(String value) {
-    return 'रिक्वेस्ट करने वाला: $value';
-  }
-
-  @override
   String rrQuickAddRequestedRangeArrow(String start, String end) {
     return 'रिक्वेस्ट: $start → $end';
   }
@@ -4062,9 +4054,6 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get rrQuickAddVehicleTitle => 'नया वाहन जोड़ें';
-
-  @override
-  String get rrQuickAddYourFleet => 'आपका फ्लीट';
 
   @override
   String loadsBrowserCompany(String name) {
@@ -7057,4 +7046,153 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get bookingRebookCancelledTag => 'इस ट्रिप पर बुकिंग रद्द हुई';
+
+  @override
+  String get rrHireFilterAll => 'सभी';
+
+  @override
+  String get rrHireListEmpty => 'कोई हायर रिक्वेस्ट नहीं';
+
+  @override
+  String get rrHireTerminate => 'समाप्त करें';
+
+  @override
+  String get rrHireTerminationDate => 'समाप्ति की तारीख';
+
+  @override
+  String get rrHireTerminated => 'हायर समाप्त हो गया';
+
+  @override
+  String get rrVehicleOwnerFirst => 'पहले ओनर चुनें';
+
+  @override
+  String get rrVehicleBodySection => 'ट्रक बॉडी';
+
+  @override
+  String get rrVehicleWheels => 'पहियों की संख्या';
+
+  @override
+  String get rrVehicleAxle => 'एक्सल टाइप';
+
+  @override
+  String get rrVehicleCapacity => 'भार क्षमता';
+
+  @override
+  String get rrVehicleCapacityUnit => 'यूनिट';
+
+  @override
+  String get rrVehicleCapacityRange => '100 से 70000 के बीच भरें';
+
+  @override
+  String get rrVehicleLength => 'बॉडी की लंबाई (फ़ीट)';
+
+  @override
+  String get rrVehicleHeight => 'बॉडी की ऊंचाई (फ़ीट)';
+
+  @override
+  String get rrVehicleTravelSection => 'ट्रैवल लोकेशन';
+
+  @override
+  String get rrVehicleLocationType => 'लोकेशन टाइप';
+
+  @override
+  String get rrVehicleLocationPurpose => 'उद्देश्य';
+
+  @override
+  String get rrVehicleLocationState => 'राज्य';
+
+  @override
+  String get rrVehicleLocationCity => 'शहर';
+
+  @override
+  String get rrVehiclePurposeHeadOffice => 'हेड ऑफिस';
+
+  @override
+  String get rrVehiclePurposeOperational => 'ऑपरेशन लोकेशन';
+
+  @override
+  String get rrVehiclePurposeBranch => 'ब्रांच';
+
+  @override
+  String get rrVehiclePurposeWarehouse => 'वेयरहाउस';
+
+  @override
+  String get rrVehiclePurposeOther => 'अन्य';
+
+  @override
+  String get rrVehicleAddLocation => 'लोकेशन जोड़ें';
+
+  @override
+  String get rrVehicleRemoveLocation => 'लोकेशन हटाएं';
+
+  @override
+  String get rrVehicleSelectState => 'कृपया राज्य चुनें';
+
+  @override
+  String get rrVehicleSelectCity => 'कृपया शहर चुनें';
+
+  @override
+  String get rrModelCreateButton => 'मॉडल बनाएं';
+
+  @override
+  String get rrModelCreateTitle => 'वाहन मॉडल बनाएं';
+
+  @override
+  String get rrModelName => 'मॉडल का नाम';
+
+  @override
+  String get rrModelMaker => 'इंजन बनाने वाली कंपनी';
+
+  @override
+  String get rrModelSize => 'आकार से वाहन टाइप';
+
+  @override
+  String get rrModelCabin => 'केबिन की जगह से वाहन टाइप';
+
+  @override
+  String get rrModelMode => 'यात्रा के तरीके से वाहन टाइप';
+
+  @override
+  String get rrModelEmission => 'उत्सर्जन मानक';
+
+  @override
+  String get rrModelWeight => 'माल का अनुमत वज़न (किलो)';
+
+  @override
+  String get rrModelEngineCc => 'इंजन क्षमता (cc)';
+
+  @override
+  String get rrModelHorsePower => 'अधिकतम इंजन पावर (HP)';
+
+  @override
+  String get rrModelTorque => 'अधिकतम टॉर्क';
+
+  @override
+  String get rrModelRpm => 'अधिकतम इंजन RPM';
+
+  @override
+  String get rrModelSeats => 'बैठने की क्षमता';
+
+  @override
+  String get rrModelSave => 'मॉडल सेव करें';
+
+  @override
+  String get rrModelRequired => 'ज़रूरी है';
+
+  @override
+  String get rrModelSaveFailed => 'मॉडल सेव नहीं हो सका। फिर से कोशिश करें।';
+
+  @override
+  String get rrModelNoConnection =>
+      'सर्वर से कनेक्ट नहीं हो सका - इंटरनेट देखें और फिर से कोशिश करें।';
+
+  @override
+  String rrModelCreated(String name) {
+    return 'मॉडल $name बन गया';
+  }
+
+  @override
+  String rrModelRange(String min, String max) {
+    return '$min से $max के बीच भरें';
+  }
 }

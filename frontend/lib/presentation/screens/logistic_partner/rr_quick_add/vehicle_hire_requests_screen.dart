@@ -50,13 +50,11 @@ String _fmtDateTime(dynamic iso) {
   return '$d/$m/${dt.year} $hh:$mm';
 }
 
-/// Lets LP/RR-ops review pending vehicle-hire requests marketplace-wide (RR's
-/// "Market Vehicle" system) and Approve/Reject any of them — RR itself lets
-/// Admin/CSR/CSR Supervisor sessions act on any company's request, so we
-/// don't restrict client-side either; `is_mine` is shown only as a "Your
-/// fleet" hint. Mirrors RR web's Review Market Vehicle Request dialog: tap a
-/// request, see Request Information (Hire Person / Vehicle Detail / Request
-/// Time Period), pick Approve or Reject, submit.
+/// RR web's Market Vehicles table (user, 2026-11-28): every vehicle hire, any status, with a status filter, the
+/// requested / approved / termination dates and the owner / contractor as RR web shows them. A Requested hire opens
+/// RR web's Review dialog (Approve / Reject); an Approved hire can be Terminated (RR's terminate call, RR decides -
+/// e.g. it refuses while the truck is booked on a trip). RR itself lets Admin / CSR / CSR Supervisor sessions act on
+/// any company's hire, so nothing is restricted here.
 class VehicleHireRequestsScreen extends ConsumerStatefulWidget {
   const VehicleHireRequestsScreen({super.key});
 
@@ -65,7 +63,9 @@ class VehicleHireRequestsScreen extends ConsumerStatefulWidget {
 }
 
 class _VehicleHireRequestsScreenState extends ConsumerState<VehicleHireRequestsScreen> {
+  static const _statuses = ['All', 'Requested', 'Approved', 'Rejected', 'Terminated'];
   List<Map<String, dynamic>> _items = [];
+  String _status = 'All';
   bool _loading = true;
   String? _errorMsg;
   String? _actingOnId;
@@ -80,7 +80,7 @@ class _VehicleHireRequestsScreenState extends ConsumerState<VehicleHireRequestsS
     final l10n = AppLocalizations.of(context);
     setState(() { _loading = true; _errorMsg = null; });
     try {
-      final items = await runRrAction(context, ref, () => ref.read(rrSyncApiProvider).getVehicleHireRequests());
+      final items = await runRrAction(context, ref, () => ref.read(rrSyncApiProvider).getVehicleHireRequests(status: _status));
       if (!mounted) return;
       setState(() { _items = items; _loading = false; });
     } catch (e) {
@@ -96,6 +96,63 @@ class _VehicleHireRequestsScreenState extends ConsumerState<VehicleHireRequestsS
     );
     if (result == null) return;
     await _submitReview(item, result.status, start: result.start, end: result.end);
+  }
+
+  String _statusLabel(String status, AppLocalizations l10n) {
+    switch (status) {
+      case 'All':        return l10n.rrHireFilterAll;
+      case 'Requested':  return l10n.rrQuickAddStatusRequested;
+      case 'Approved':   return l10n.rrQuickAddStatusApproved;
+      case 'Rejected':   return l10n.rrQuickAddStatusRejected;
+      case 'Terminated': return l10n.rrQuickAddStatusTerminated;
+      default:           return status;
+    }
+  }
+
+  Color _statusColor(String status) => switch (status) {
+        'Approved' => _success,
+        'Rejected' || 'Terminated' => _error,
+        _ => _rrBlue,
+      };
+
+  Future<void> _terminate(Map<String, dynamic> item) async {
+    final l10n = AppLocalizations.of(context);
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: now,
+      firstDate: now.subtract(const Duration(days: 365)),
+      lastDate: now.add(const Duration(days: 365)),
+      helpText: l10n.rrHireTerminationDate,
+    );
+    if (picked == null || !mounted) return;
+    final marketVehicleId = item['market_vehicle_id'] as String;
+    setState(() => _actingOnId = marketVehicleId);
+    try {
+      await runRrAction(context, ref, () => ref.read(rrSyncApiProvider).terminateVehicleHireRequest(
+            marketVehicleId: marketVehicleId,
+            // RR stores the clock digits it gets as UTC (see the review below)
+            terminationDate: picked.toUtc().toIso8601String(),
+          ));
+      if (!mounted) return;
+      setState(() => _actingOnId = null);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(l10n.rrHireTerminated, style: _inter(size: 13, color: Colors.white)),
+        backgroundColor: _secondary,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ));
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _actingOnId = null);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(_errorMessage(e, l10n.rrQuickAddActionFailed), style: _inter(size: 13, color: Colors.white)),
+        backgroundColor: _error,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ));
+    }
   }
 
   Future<void> _submitReview(Map<String, dynamic> item, String status, {DateTime? start, DateTime? end}) async {
@@ -142,70 +199,117 @@ class _VehicleHireRequestsScreenState extends ConsumerState<VehicleHireRequestsS
         title: Text(l10n.rrQuickAddHireTitle, style: _manrope(size: 17, color: Colors.white)),
         backgroundColor: _rrBlue,
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _errorMsg != null
-              ? Center(child: Text(_errorMsg!, style: _inter(size: 13)))
-              : _items.isEmpty
-                  ? Center(
-                      child: Text(l10n.rrQuickAddHireEmpty, style: _inter(size: 14)),
-                    )
-                  : RefreshIndicator(
-                      onRefresh: _load,
-                      child: ListView.separated(
-                        padding: const EdgeInsets.all(16),
-                        itemCount: _items.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 12),
-                        itemBuilder: (context, i) {
-                          final item = _items[i];
-                          final acting = _actingOnId == item['market_vehicle_id'];
-                          final isMine = item['is_mine'] == true;
-                          return InkWell(
-                            onTap: acting ? null : () => _openReviewDialog(item),
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                border: Border.all(color: _border),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(l10n.rrQuickAddVehicleLine('${item['vehicle_number'] ?? '—'}'),
-                                            style: _manrope(size: 14)),
-                                      ),
-                                      if (acting)
-                                        const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                                      else
-                                        const Icon(Icons.chevron_right, color: _secondary),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(l10n.rrQuickAddOwnerLine('${item['owner_name'] ?? '—'}'), style: _inter(size: 13)),
-                                  const SizedBox(height: 2),
-                                  Text(l10n.rrQuickAddRequestedByLine('${item['hirer_name'] ?? '—'}'), style: _inter(size: 13)),
-                                  if (item['requested_start_date'] != null) ...[
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      l10n.rrQuickAddRequestedRangeArrow(_fmtDateTime(item['requested_start_date']), _fmtDateTime(item['requested_end_date'])),
-                                      style: _inter(size: 12),
-                                    ),
-                                  ],
-                                  if (isMine) ...[
-                                    const SizedBox(height: 8),
-                                    Text(l10n.rrQuickAddYourFleet, style: _inter(size: 12, weight: FontWeight.w600, color: _success)),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          );
-                        },
+      body: Column(
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Row(children: [
+              for (final st in _statuses)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(_statusLabel(st, l10n)),
+                    selected: _status == st,
+                    onSelected: _loading ? null : (_) { setState(() => _status = st); _load(); },
+                  ),
+                ),
+            ]),
+          ),
+          Expanded(child: _buildList(l10n)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildList(AppLocalizations l10n) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_errorMsg != null) return Center(child: Text(_errorMsg!, style: _inter(size: 13)));
+    if (_items.isEmpty) return Center(child: Text(l10n.rrHireListEmpty, style: _inter(size: 14)));
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView.separated(
+        padding: const EdgeInsets.all(16),
+        itemCount: _items.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 12),
+        itemBuilder: (context, i) {
+          final item = _items[i];
+          final status = item['status'] as String? ?? '';
+          final acting = _actingOnId == item['market_vehicle_id'];
+          final canReview = status == 'Requested';
+          final vehicle = [item['vehicle_number'], item['vehicle_model']]
+              .where((v) => v != null && v.toString().isNotEmpty)
+              .join(' | ');
+          return InkWell(
+            onTap: acting || !canReview ? null : () => _openReviewDialog(item),
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                border: Border.all(color: _border),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: Text(l10n.rrQuickAddVehicleLine(vehicle), style: _manrope(size: 14))),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: _statusColor(status).withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(_statusLabel(status, l10n),
+                            style: _inter(size: 11, weight: FontWeight.w600, color: _statusColor(status))),
+                      ),
+                      if (acting) ...[
+                        const SizedBox(width: 8),
+                        const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                      ] else if (canReview)
+                        const Icon(Icons.chevron_right, color: _secondary),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(l10n.rrQuickAddOwnerLine('${item['owner_label'] ?? item['owner_name'] ?? '—'}'), style: _inter(size: 13)),
+                  const SizedBox(height: 2),
+                  Text(l10n.rrQuickAddContractorLine('${item['hirer_label'] ?? item['hirer_name'] ?? '—'}'), style: _inter(size: 13)),
+                  if (item['requested_start_date'] != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      l10n.rrQuickAddRequestedRangeArrow(_fmtDateTime(item['requested_start_date']), _fmtDateTime(item['requested_end_date'])),
+                      style: _inter(size: 12),
+                    ),
+                  ],
+                  if (item['approved_start_date'] != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      l10n.rrQuickAddApprovedRange(_fmtDateTime(item['approved_start_date']), _fmtDateTime(item['approved_end_date'])),
+                      style: _inter(size: 12),
+                    ),
+                  ],
+                  if (item['termination_date'] != null) ...[
+                    const SizedBox(height: 2),
+                    Text(l10n.rrQuickAddTerminatedLine(_fmtDateTime(item['termination_date'])), style: _inter(size: 12)),
+                  ],
+                  if (status == 'Approved') ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: OutlinedButton.icon(
+                        onPressed: acting ? null : () => _terminate(item),
+                        icon: const Icon(Icons.block, size: 16, color: _error),
+                        label: Text(l10n.rrHireTerminate, style: _inter(size: 13, weight: FontWeight.w600, color: _error)),
                       ),
                     ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

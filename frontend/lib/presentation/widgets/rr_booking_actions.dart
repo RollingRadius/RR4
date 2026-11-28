@@ -223,8 +223,10 @@ class _RebookTruckScreenState extends ConsumerState<RebookTruckScreen> {
   String? _driverName;
   List<Map<String, dynamic>> _driverResults = [];
   // Truck owners whose booking on this trip was cancelled: RR refuses all their trucks (user, 2026-11-27).
-  Set<String> _cancelledCompanies = {};
+  Set<String> _cancelledCompanies = {};        // truck owners RR won't book again (their trucks greyed out)
   Set<String> _cancelledUsers = {};
+  Set<String> _participantCompanies = {};      // anyone who already has an offer on the trip can't be booked to
+  Set<String> _participantUsers = {};
 
   @override
   void initState() {
@@ -240,16 +242,29 @@ class _RebookTruckScreenState extends ConsumerState<RebookTruckScreen> {
       setState(() {
         _cancelledCompanies = ((data['companies'] as List?) ?? []).cast<String>().toSet();
         _cancelledUsers = ((data['users'] as List?) ?? []).cast<String>().toSet();
+        final participants = Map<String, dynamic>.from((data['participants'] as Map?) ?? const {});
+        _participantCompanies = ((participants['companies'] as List?) ?? []).cast<String>().toSet();
+        _participantUsers = ((participants['users'] as List?) ?? []).cast<String>().toSet();
       });
     } catch (_) {
       // Best effort: the server refuses a cancelled owner on Book anyway.
     }
   }
 
-  bool get _providerCancelled => _provider != null && _cancelledUsers.contains(_provider!['user_id']);
+  /// RR's two checks (user 2026-11-28; the server refuses the same): a company / person who already has an offer on
+  /// this trip can't be booked to again (RR's insert check), and a truck whose REAL owner has an offer RR won't reuse
+  /// can't be booked (RR looks the offer up by the truck's owner - also for a hired truck).
+  bool get _providerCancelled => _provider != null && _participantUsers.contains(_provider!['user_id']);
 
-  bool _ownerCancelled(String id) =>
-      id == _ownTrucks ? _providerCancelled : _cancelledCompanies.contains(id);
+  bool _participantCancelled(String id) =>
+      id == _ownTrucks ? _providerCancelled : _participantCompanies.contains(id);
+
+  bool _truckCancelled(Map<String, dynamic> v) {
+    final company = v['owner_company_id'] as String?;
+    if (company != null && company.isNotEmpty) return _cancelledCompanies.contains(company);
+    final person = v['owner_user_id'] as String?;
+    return person != null && _cancelledUsers.contains(person);
+  }
 
   @override
   void dispose() {
@@ -289,7 +304,7 @@ class _RebookTruckScreenState extends ConsumerState<RebookTruckScreen> {
   }
 
   Future<void> _pickCompany(String id) async {
-    if (_ownerCancelled(id)) return;
+    if (_participantCancelled(id)) return;
     setState(() { _companyId = id; _vehicles = []; _vehicle = null; _driverId = null; _driverName = null; });
     final api = ref.read(rrSyncApiProvider);
     final list = await _call(() => id == _ownTrucks
@@ -341,9 +356,9 @@ class _RebookTruckScreenState extends ConsumerState<RebookTruckScreen> {
     }
   }
 
-  /// A company (or "own trucks") whose booking on this trip was cancelled is shown greyed out and can't be picked.
-  DropdownMenuItem<String> _ownerItem(String id, String name, AppLocalizations l10n) {
-    final cancelled = _ownerCancelled(id);
+  /// A company (or "own trucks") that already has an offer on this trip is greyed out and can't be picked.
+  DropdownMenuItem<String> _participantItem(String id, String name, AppLocalizations l10n) {
+    final cancelled = _participantCancelled(id);
     return DropdownMenuItem(
       value: id,
       enabled: !cancelled,
@@ -395,11 +410,11 @@ class _RebookTruckScreenState extends ConsumerState<RebookTruckScreen> {
                 isExpanded: true,
                 decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
                 items: [
-                  _ownerItem(_ownTrucks, l10n.createTripOwnTrucksOption, l10n),
-                  for (final c in _companies) _ownerItem(c['rr_company_id'] as String, c['name'] as String? ?? '', l10n)],
+                  _participantItem(_ownTrucks, l10n.createTripOwnTrucksOption, l10n),
+                  for (final c in _companies) _participantItem(c['rr_company_id'] as String, c['name'] as String? ?? '', l10n)],
                 onChanged: (v) { if (v != null) _pickCompany(v); },
               ),
-              if (_providerCancelled || _companies.any((c) => _cancelledCompanies.contains(c['rr_company_id']))) ...[
+              if (_providerCancelled || _companies.any((c) => _participantCompanies.contains(c['rr_company_id']))) ...[
                 const SizedBox(height: 6),
                 Text(l10n.bookingRebookProviderCancelled, style: const TextStyle(color: _danger, fontSize: 12)),
               ],
@@ -412,18 +427,29 @@ class _RebookTruckScreenState extends ConsumerState<RebookTruckScreen> {
             if (_vehicles.isEmpty && !_busy)
               Text(_companyId == _ownTrucks ? l10n.bookingRebookNoOwnTrucks : l10n.bookingRebookNoTrucks,
                   style: const TextStyle(color: _danger))
-            else
+            else ...[
               DropdownButtonFormField<String>(
                 value: _vehicle?['rr_vehicle_id'] as String?,
                 isExpanded: true,
                 decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
                 items: [for (final v in _vehicles)
                   if (v['rr_vehicle_id'] != widget.trip.rrVehicleId)
-                    DropdownMenuItem(value: v['rr_vehicle_id'] as String, child: Text(
-                        '${v['number'] ?? ''}${(v['driver_name'] as String? ?? '').isNotEmpty ? '  — ${v['driver_name']}' : ''}',
-                        overflow: TextOverflow.ellipsis))],
+                    DropdownMenuItem(
+                      value: v['rr_vehicle_id'] as String,
+                      enabled: !_truckCancelled(v),
+                      child: Text(
+                        '${v['number'] ?? ''}${(v['driver_name'] as String? ?? '').isNotEmpty ? '  — ${v['driver_name']}' : ''}'
+                        '${_truckCancelled(v) ? '  — ${l10n.bookingRebookCancelledTag}' : ''}',
+                        overflow: TextOverflow.ellipsis,
+                        style: _truckCancelled(v) ? const TextStyle(color: Color(0xFF9AA4B2)) : null)),
+                ],
                 onChanged: (v) { if (v != null) _pickVehicle(v); },
               ),
+              if (_vehicles.any(_truckCancelled)) ...[
+                const SizedBox(height: 6),
+                Text(l10n.bookingRebookProviderCancelled, style: const TextStyle(color: _danger, fontSize: 12)),
+              ],
+            ],
           ],
           if (_vehicle != null) ...[
             const SizedBox(height: 12),

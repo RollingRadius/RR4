@@ -10,6 +10,7 @@ import re
 import unicodedata
 import uuid
 from datetime import datetime
+from typing import Literal
 
 import httpx
 import mimetypes
@@ -182,6 +183,26 @@ async def get_rr_cities(
     except Exception as exc:
         logger.error(f"RR city proxy error: {exc}")
         return {"items": []}   # non-fatal — trip still syncs without city link
+
+
+@router.get("/states", summary="Search RR states by name (Add Vehicle travel locations)")
+async def get_rr_states(
+    q: str = Query(..., min_length=2, description="State name prefix to search"),
+    _: User = Depends(get_current_user),
+):
+    """Proxy to RR /states - {rr_state_id, name} matches for the prefix (RR web's Add Vehicle state picker)."""
+    q = _clean_city_query(q)
+    if len(q) < 2:
+        return {"items": []}
+    where = json.dumps({"name": {"$regex": _prefix_regex(q), "$options": "i"}})
+    try:
+        async with httpx.AsyncClient(verify=settings.RR_SSL_VERIFY, timeout=10) as client:
+            resp = await client.get(f"{settings.RR_API_BASE}/states", params={"where": where, "max_results": 10})
+            resp.raise_for_status()
+            return {"items": [{"rr_state_id": c["_id"], "name": c.get("name", "")} for c in resp.json().get("_items", [])]}
+    except Exception as exc:
+        logger.error(f"RR state proxy error: {exc}")
+        return {"items": []}
 
 
 # ── Materials proxy ───────────────────────────────────────────────────────────
@@ -1312,6 +1333,11 @@ def _extract_vehicle_entry(v: dict, source: str) -> dict | None:
                 driver_id = str(worker)
             break
 
+    # The truck's REAL owner (also for a hired truck): RR's booking rules go by it (rr_booking_service.truck_owner)
+    doc = actual if source == "market_vehicles" else v
+    owner_company, owner_user = doc.get("created_by_company"), doc.get("created_by")
+    owner_company = owner_company.get("_id") if isinstance(owner_company, dict) else owner_company
+    owner_user = owner_user.get("_id") if isinstance(owner_user, dict) else owner_user
     return {
         "rr_vehicle_id": rr_id,
         "number":        number,
@@ -1320,6 +1346,8 @@ def _extract_vehicle_entry(v: dict, source: str) -> dict | None:
         "source":        source,
         "driver_id":     driver_id,
         "driver_name":   driver_name,
+        "owner_company_id": str(owner_company) if owner_company else None,
+        "owner_user_id":    None if owner_company else (str(owner_user) if owner_user else None),
     }
 
 
@@ -2678,7 +2706,13 @@ async def rebook_truck(trip_id: str, body: RrRebookRequest, db: Session = Depend
             cancelled = await bs.cancelled_providers(client, token, trip.rr_trip_id)
             if cancelled is None:
                 raise HTTPException(status_code=502, detail="Could not read the trip's offers from RR - nothing was changed")
-            if bs.provider_cancelled(cancelled, body.transporter_rr_company_id, body.transporter_rr_user_id):
+            # RR looks the trip's offer up by the TRUCK's real owner (also for a hired truck booked to its hirer)
+            owner = await bs.truck_owner(client, token, body.rr_vehicle_id)
+            if owner is None:
+                raise HTTPException(status_code=502, detail="Could not read the truck from RR - nothing was changed")
+            participant = ((body.transporter_rr_company_id, None) if body.transporter_rr_company_id
+                           else (None, body.transporter_rr_user_id))
+            if bs.rebook_blocked(cancelled, owner, participant):
                 raise HTTPException(status_code=423, detail=bs.PROVIDER_CANCELLED_MSG)
             ok, msg, _pv = await bs.book_truck_in_rr(
                 client, token, rr_trip_id=trip.rr_trip_id, rr_vehicle_id=body.rr_vehicle_id,
@@ -3142,12 +3176,95 @@ async def search_vehicle_engine_models(
     return {"items": items}
 
 
+# ── Create engine model (RR web's "Create model" on Add Vehicle) ──────────────────
+
+class RrCreateEngineModelRequest(BaseModel):
+    """RR web's model form (vehicle-engine-model/manage/manage.component.ts) with RR's schema limits
+    (settings.py `vehicle_engine_models`), user 2026-11-28."""
+    rr_token: str | None = None
+    name: str = Field(..., min_length=1, max_length=50)                     # unique in RR
+    vehicle_engine_maker: str = Field(..., min_length=24, max_length=24)    # a company with "Engine Maker"
+    vehicle_type_by_size: Literal["Ultra light", "Very light", "Light", "Medium", "Heavy", "Off road"]
+    vehicle_type_by_cabin_location: Literal["Cabin beside engine", "Cabin over engine", "Conventional"]
+    vehicle_type_by_mode_of_travel: Literal["Road", "Rail", "Air", "Ship"]
+    number_of_wheels: Literal[4, 6, 8, 10, 12, 14, 16, 18, 22]
+    emission_standard: str = Field(..., min_length=1, max_length=100)       # RR's VehicleEmissionStandards
+    allowed_material_weight_in_kilogram: int | None = Field(None, ge=100, le=500000)
+    engine_capacity_in_cubic_centimeters: int | None = Field(None, ge=50, le=10000)
+    maximum_engine_output_in_horse_power: float | None = Field(None, ge=1, le=500)
+    maximum_torque: str | None = Field(None, max_length=50)
+    maximum_engine_output_rpm: float | None = Field(None, ge=1, le=50000)
+    seating_capacity: int | None = Field(None, ge=2, le=20)
+
+
+@router.get("/engine-makers", summary="RR companies that make engines (Create model's maker list)")
+async def get_engine_makers(
+    rr_token: str = Query("", description="LP's RR session token"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """RR web's maker list: companies?where={"company_functions": "Engine Maker"} with their names."""
+    token = await _resolve_org_rr_token(rr_token, db, current_user)
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    async with httpx.AsyncClient(verify=settings.RR_SSL_VERIFY, timeout=15) as client:
+        resp = await client.get(f"{settings.RR_API_BASE}/companies", headers=headers, params={
+            "where": json.dumps({"company_functions": "Engine Maker"}), "projection": json.dumps({"name": 1}),
+            "sort": json.dumps([("name", 1)]), "max_results": 500})
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail=f"Could not load the engine makers from RR ({resp.status_code})")
+    return {"items": [{"company_id": str(c.get("_id") or ""), "name": c.get("name") or ""}
+                      for c in resp.json().get("_items", [])]}
+
+
+@router.post("/vehicle-engine-models", summary="Create a vehicle engine model in RR (as RR web's Create model)")
+async def create_vehicle_engine_model(
+    body: RrCreateEngineModelRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """POST /vehicle_engine_models with RR web's form fields; empty optional fields are left out, as RR web's form
+    sends only what was filled. RR's refusal (e.g. the name already exists) is passed on as is."""
+    _require_rr_session_role(current_user, db)
+    user_org = db.query(UserOrganization).filter(
+        UserOrganization.user_id == current_user.id, UserOrganization.status == "active").first()
+    if not user_org:
+        raise HTTPException(status_code=403, detail="User must be in an active organization")
+    token = body.rr_token or await get_org_rr_token(user_org.organization, db)
+    if not token:
+        raise HTTPException(status_code=409, detail="RR login required — ask LP or RR Ops to sign in to RR")
+    payload = body.model_dump(exclude={"rr_token"}, exclude_none=True)
+    payload["name"] = payload["name"].strip()
+    async with httpx.AsyncClient(verify=settings.RR_SSL_VERIFY, timeout=15) as client:
+        resp = await client.post(f"{settings.RR_API_BASE}/vehicle_engine_models", json=payload,
+                                 headers=_json_header(token))
+    if resp.status_code not in (200, 201):
+        raise _rr_refusal(resp, "creating the model")
+    return {"engine_model_id": str(resp.json().get("_id") or ""), "name": payload["name"]}
+
+
+class RrTravelLocation(BaseModel):
+    """One travel location row of RR web's Add Vehicle form (add-vehicle.component.ts): a State or a City + purpose."""
+    location_type: Literal["State", "City"]
+    location_purpose: Literal["Head Office", "Operational Location", "Branch", "Warehouse", "Other"]
+    state_id: str | None = Field(None, min_length=24, max_length=24)
+    city_id: str | None = Field(None, min_length=24, max_length=24)
+
+
 class RrCreateVehicleRequest(BaseModel):
     rr_token: str | None = None
     engine_model_id: str
     rc_number: str
     owner_user_id: str
     company_id: str | None = None
+    # RR web's body fields (user, 2026-11-28): empty -> null, as RR web sends them
+    body_type: str | None = None
+    number_of_wheels: int | None = Field(None, ge=1, le=99)
+    carrying_capacity: float | None = Field(None, ge=100, le=70000)   # RR web's input: min 100, max 70000
+    capacity_unit: str | None = "KG"                                  # RR web's default
+    axle_type: Literal["Single", "Double", "Triple", "Multiple"] | None = None
+    body_length_in_feet: float | None = Field(None, gt=0, le=200)
+    body_height_in_feet: float | None = Field(None, gt=0, le=50)
+    travel_locations: list[RrTravelLocation] = []
 
 
 @router.post("/vehicles", summary="Create a new vehicle directly on RR")
@@ -3170,18 +3287,30 @@ async def create_rr_vehicle(
     if not token:
         raise HTTPException(status_code=409, detail="RR login required — ask LP or RR Ops to sign in to RR")
 
+    travel_locations = []
+    for loc in body.travel_locations:
+        row = {"location_type": loc.location_type, "location_purpose": loc.location_purpose}
+        if loc.location_type == "City":
+            if not loc.city_id:
+                raise HTTPException(status_code=422, detail="Please Select City Name")    # RR web's own message
+            row["city"] = loc.city_id
+        else:
+            if not loc.state_id:
+                raise HTTPException(status_code=422, detail="Please Select State Name")
+            row["state"] = loc.state_id
+        travel_locations.append(row)
     payload = {
         "engine.model": body.engine_model_id,
         "body": {
-            "body_type": None,
-            "number_of_wheels": 6,
-            "carrying_capacity": 19000,
-            "capacity_unit": "KG",
-            "axle_type": None,
-            "body_length_in_feet": None,
-            "body_height_in_feet": None,
+            "body_type": body.body_type or None,
+            "number_of_wheels": body.number_of_wheels,
+            "carrying_capacity": body.carrying_capacity,
+            "capacity_unit": body.capacity_unit or None,
+            "axle_type": body.axle_type,
+            "body_length_in_feet": body.body_length_in_feet,
+            "body_height_in_feet": body.body_height_in_feet,
         },
-        "travel_locations": [],
+        "travel_locations": travel_locations,
         "created_by": body.owner_user_id,
         "created_by_company": body.company_id,
         "identities": [
@@ -3398,22 +3527,6 @@ def _to_rr_datetime_str(iso_str: str) -> str:
     return datetime.fromisoformat(iso_str).strftime("%Y-%m-%dT%H:%M:%S")
 
 
-def _resolve_org_rr_company_id(current_user: User, db: Session) -> str:
-    from app.models import UserOrganization
-
-    user_org = db.query(UserOrganization).filter(
-        UserOrganization.user_id == current_user.id,
-        UserOrganization.status == "active",
-    ).first()
-    if not user_org:
-        raise HTTPException(status_code=403, detail="User must be in an active organization")
-
-    org = db.query(Organization).filter(Organization.id == user_org.organization_id).first()
-    if not org or not org.rr_company_id:
-        raise HTTPException(status_code=400, detail="Organization has no linked RR company")
-    return org.rr_company_id
-
-
 class RrCreateHireRequest(BaseModel):
     rr_token: str | None = None
     vehicle_id: str
@@ -3490,136 +3603,77 @@ async def create_vehicle_hire_request(
     return {"market_vehicle_id": str(data.get("_id") or ""), "status": "Requested"}
 
 
-@router.get("/vehicle-hire-requests", summary="List pending hire requests marketplace-wide")
+HIRE_STATUSES = ("Requested", "Approved", "Rejected", "Terminated")
+
+
+def _party_label(party: dict | None, missing: str) -> str:
+    """RR web's Market Vehicles table text: a company = "name (business type)", a person = "name - (phone)"."""
+    if not party:
+        return missing
+    name = party.get("name") or ""
+    if "business_type" in party or party.get("company_functions") is not None:
+        btype = party.get("business_type") or ""
+        return f"{name} ({btype})" if btype else name
+    phone = _extract_phone(party.get("phone")) or party.get("username") or ""
+    return f"{name} - ({phone})" if name and phone else (name or phone)
+
+
+def _hire_item(mv: dict) -> dict:
+    vehicle = mv.get("vehicle_id") if isinstance(mv.get("vehicle_id"), dict) else {}
+    rc_number = next((i.get("number") or "" for i in (vehicle.get("identities") or [])
+                      if i.get("id_name") == "Registration Certificate"), "")
+    engine_model = ((vehicle.get("engine") or {}).get("model") or {}).get("name") or ""
+    owner_company = mv.get("owner_company_id") if isinstance(mv.get("owner_company_id"), dict) else None
+    owner_user = mv.get("owner_user_id") if isinstance(mv.get("owner_user_id"), dict) else None
+    hirer_company = mv.get("third_party_company_id") if isinstance(mv.get("third_party_company_id"), dict) else None
+    hirer_user = mv.get("third_party_user_id") if isinstance(mv.get("third_party_user_id"), dict) else None
+    owner = owner_company or owner_user
+    hirer = hirer_company or hirer_user
+    return {
+        "market_vehicle_id": str(mv.get("_id") or ""),
+        "vehicle_number": rc_number,
+        "vehicle_model": engine_model,
+        "owner_name": (owner or {}).get("name") or "",
+        "hirer_name": (hirer or {}).get("name") or "",
+        "owner_label": _party_label(owner, "Owner Not Linked"),
+        "hirer_label": _party_label(hirer, "Hiring Person Not Found"),
+        "requested_start_date": mv.get("requested_start_date"),
+        "requested_end_date": mv.get("requested_end_date"),
+        "approved_start_date": mv.get("approved_start_date"),
+        "approved_end_date": mv.get("approved_end_date"),
+        "termination_date": mv.get("termination_date"),
+        "status": mv.get("status") or "",
+    }
+
+
+@router.get("/vehicle-hire-requests", summary="Vehicle hire requests of every status (RR web's Market Vehicles table)")
 async def get_vehicle_hire_requests(
+    status: str = Query("All", description="All | Requested | Approved | Rejected | Terminated"),
     rr_token: str = Query("", description="LP's RR session token"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """
-    RR's own `market_vehicles` resource carries no company-level access
-    restriction (allowed_roles: RolesAllowedWithAndForUser — see
-    rrbc-api/app/enum_directory.py); Admin/CSR/CSR Supervisor RR sessions can
-    already see and act on every company's requests, RR web just doesn't
-    surface that broader view outside its CSR/Admin-only dashboard table. We
-    mirror that broader marketplace list here (any LP/RR-ops session sees
-    who's requesting what from whom, own-company requests always included
-    regardless of the marketplace cap) and tag each row with `is_mine` as a
-    display hint only — the review endpoint below defers to RR's own
-    authorization, matching its real per-role access model.
-    """
+    """RR web's Market Vehicles table (list.component.ts + matdatatable status filter, user 2026-11-28): every hire
+    record, newest first, optionally one status. RR's `market_vehicles` has no company-level restriction for
+    Admin / CSR / CSR Supervisor sessions; review / terminate defer to RR's own authorization."""
     _require_rr_session_role(current_user, db)
-    company_id = _resolve_org_rr_company_id(current_user, db)
-    # current_user.rr_company_id is misleadingly named — on first RR login
-    # (see rr_auth_login above) it's set to the user's own RR *user* id, not
-    # a company id. That's the only local record of "my personal RR
-    # identity", needed below to catch market vehicles owned by an
-    # individual (owner_user_id) rather than by the org's company record.
-    own_rr_user_id = current_user.rr_company_id
+    if status != "All" and status not in HIRE_STATUSES:
+        raise HTTPException(status_code=422, detail=f"status must be All or one of {', '.join(HIRE_STATUSES)}")
     token = await _resolve_org_rr_token(rr_token, db, current_user)
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    embedded = json.dumps({
-        "vehicle_id": 1,
-        "vehicle_id.engine.model": 1,
-        "owner_company_id": 1,
-        "owner_user_id": 1,
-        "third_party_company_id": 1,
-        "third_party_user_id": 1,
-    })
-
-    def _to_item(mv: dict) -> dict:
-        vehicle = mv.get("vehicle_id") if isinstance(mv.get("vehicle_id"), dict) else {}
-        rc_number = ""
-        for ident in (vehicle.get("identities") or []):
-            if ident.get("id_name") == "Registration Certificate":
-                rc_number = ident.get("number") or ""
-                break
-        engine_model = ((vehicle.get("engine") or {}).get("model") or {}).get("name") or ""
-        owner = mv.get("owner_company_id") if isinstance(mv.get("owner_company_id"), dict) else None
-        if not owner:
-            owner = mv.get("owner_user_id") if isinstance(mv.get("owner_user_id"), dict) else {}
-        hirer = mv.get("third_party_company_id") if isinstance(mv.get("third_party_company_id"), dict) else None
-        if not hirer:
-            hirer = mv.get("third_party_user_id") if isinstance(mv.get("third_party_user_id"), dict) else {}
-        raw_owner_company_id = mv.get("owner_company_id")
-        owner_company_id = raw_owner_company_id.get("_id") if isinstance(raw_owner_company_id, dict) else raw_owner_company_id
-        raw_owner_user_id = mv.get("owner_user_id")
-        owner_user_id = raw_owner_user_id.get("_id") if isinstance(raw_owner_user_id, dict) else raw_owner_user_id
-        is_mine = str(owner_company_id or "") == company_id
-        if not is_mine and own_rr_user_id:
-            is_mine = str(owner_user_id or "") == own_rr_user_id
-        return {
-            "market_vehicle_id": str(mv.get("_id") or ""),
-            "vehicle_number": rc_number,
-            "vehicle_model": engine_model,
-            "owner_name": (owner or {}).get("name") or "",
-            "hirer_name": (hirer or {}).get("name") or "",
-            "requested_start_date": mv.get("requested_start_date"),
-            "requested_end_date": mv.get("requested_end_date"),
-            "is_mine": is_mine,
-        }
-
+    params = {
+        "sort": json.dumps([("_created", -1)]),
+        "embedded": json.dumps({"vehicle_id": 1, "vehicle_id.engine.model": 1, "owner_company_id": 1,
+                                "owner_user_id": 1, "third_party_company_id": 1, "third_party_user_id": 1}),
+        "max_results": 300,
+    }
+    if status != "All":
+        params["where"] = json.dumps({"status": status})
     async with httpx.AsyncClient(verify=settings.RR_SSL_VERIFY, timeout=15) as client:
-        # Own company's requests — never subject to the marketplace cap below,
-        # so a busy shared test/prod DB can never bury the requests this user
-        # actually needs to act on. Sorted the same as the marketplace query
-        # so the merge below produces one newest-first list either way.
-        own_where = {"$and": [{"status": "Requested"}, {"owner_company_id": company_id}]}
-        own_resp = await client.get(
-            f"{settings.RR_API_BASE}/market_vehicles",
-            params={
-                "where": json.dumps(own_where),
-                "sort": json.dumps([("_created", -1)]),
-                "embedded": embedded,
-                "max_results": 300,
-            },
-            headers=headers,
-        )
-        if own_resp.status_code != 200:
-            raise HTTPException(status_code=502, detail=f"RR API error {own_resp.status_code}: {own_resp.text[:300]}")
-        own_mvs = own_resp.json().get("_items", [])
-
-        # Same guarantee for vehicles owned by this user personally (not
-        # through a company) — otherwise these are only ever caught by the
-        # capped marketplace query below and can silently fall off the list.
-        if own_rr_user_id:
-            own_user_resp = await client.get(
-                f"{settings.RR_API_BASE}/market_vehicles",
-                params={
-                    "where": json.dumps({"$and": [{"status": "Requested"}, {"owner_user_id": own_rr_user_id}]}),
-                    "sort": json.dumps([("_created", -1)]),
-                    "embedded": embedded,
-                    "max_results": 300,
-                },
-                headers=headers,
-            )
-            if own_user_resp.status_code == 200:
-                own_mvs += own_user_resp.json().get("_items", [])
-
-        own_ids = {mv.get("_id") for mv in own_mvs}
-
-        # Rest of the marketplace, newest first.
-        rest_resp = await client.get(
-            f"{settings.RR_API_BASE}/market_vehicles",
-            params={
-                "where": json.dumps({"status": "Requested"}),
-                "sort": json.dumps([("_created", -1)]),
-                "embedded": embedded,
-                "max_results": 300,
-            },
-            headers=headers,
-        )
-    if rest_resp.status_code != 200:
-        raise HTTPException(status_code=502, detail=f"RR API error {rest_resp.status_code}: {rest_resp.text[:300]}")
-
-    rest_mvs = [mv for mv in rest_resp.json().get("_items", []) if mv.get("_id") not in own_ids]
-
-    # Merge both newest-first lists into a single newest-first list — own
-    # requests are still guaranteed present (never dropped by the marketplace
-    # cap), but the combined order still reads newest-on-top, matching RR
-    # web's own dashboard table instead of showing "own" as a separate block.
-    all_mvs = sorted(own_mvs + rest_mvs, key=lambda mv: mv.get("_created") or "", reverse=True)
-    return {"items": [_to_item(mv) for mv in all_mvs]}
+        resp = await client.get(f"{settings.RR_API_BASE}/market_vehicles", params=params, headers=headers)
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail=f"RR API error {resp.status_code}: {resp.text[:300]}")
+    return {"items": [_hire_item(mv) for mv in resp.json().get("_items", [])]}
 
 
 # ── Vehicle RC search + hire history (read-only reference on Hire Vehicle) ─────
@@ -3770,6 +3824,76 @@ class RrReviewHireRequest(BaseModel):
     status: str  # "Approved" | "Rejected"
     approved_start_date: str | None = None
     approved_end_date: str | None = None
+
+
+HIRE_BOOKED_MSG = "This truck is booked on RR trip {trip} for this hirer - cancel that booking first, then terminate the hire."
+
+
+async def _hirer_booking_of(client, token: str, market_vehicle_id: str):
+    """The RR trip number where the hired truck is Booked for its hirer, '' when it is not, False when RR can't be
+    read. Same match as RR's terminate check (the Booked offer's owner = the hire's third party)."""
+    hdr = {"Authorization": f"Bearer {token}"}
+    r = await client.get(f"{settings.RR_API_BASE}/market_vehicles/{market_vehicle_id}", headers=hdr)
+    if r.status_code != 200:
+        return False
+    mv = r.json()
+    hirer_company, hirer_user = mv.get("third_party_company_id"), mv.get("third_party_user_id")
+    r = await client.get(f"{settings.RR_API_BASE}/potential_vehicles", headers=hdr, params={
+        "where": json.dumps({"vehicle": str(mv.get("vehicle_id")), "vehicle_status": "Booked"}),
+        "projection": json.dumps({"trip_id": 1, "vehicle_owner_company_id": 1, "vehicle_owner_user_id": 1}),
+        "max_results": 20})
+    if r.status_code != 200:
+        return False
+    for offer in r.json().get("_items", []):
+        mine = (hirer_company and str(offer.get("vehicle_owner_company_id")) == str(hirer_company)) or \
+               (hirer_user and str(offer.get("vehicle_owner_user_id")) == str(hirer_user))
+        if mine:
+            t = await client.get(f"{settings.RR_API_BASE}/trips/{offer.get('trip_id')}", headers=hdr,
+                                 params={"projection": json.dumps({"trip_number": 1})})
+            return (t.json().get("trip_number") if t.status_code == 200 else None) or str(offer.get("trip_id"))
+    return ""
+
+
+class RrTerminateHireRequest(BaseModel):
+    rr_token: str | None = None
+    termination_date: str
+
+
+@router.post("/vehicle-hire-requests/{market_vehicle_id}/terminate", summary="Terminate an approved vehicle hire")
+async def terminate_vehicle_hire_request(
+    market_vehicle_id: str,
+    body: RrTerminateHireRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """RR web's "Terminate" dialog (terminate-market-vehicle-service.component.ts): RR's
+    `terminate_market_vehicle_request` with market_vehicle_id + termination_date. RR decides (e.g. "Vehicle cannot
+    be terminated because it is booked in Trip.") and its message is passed on as is."""
+    _require_rr_session_role(current_user, db)
+    user_org = db.query(UserOrganization).filter(
+        UserOrganization.user_id == current_user.id,
+        UserOrganization.status == "active",
+    ).first()
+    if not user_org:
+        raise HTTPException(status_code=403, detail="User must be in an active organization")
+    token = body.rr_token or await get_org_rr_token(user_org.organization, db)
+    if not token:
+        raise HTTPException(status_code=409, detail="RR login required — ask LP or RR Ops to sign in to RR")
+    payload = {"market_vehicle_id": market_vehicle_id, "termination_date": _to_rr_datetime_str(body.termination_date)}
+    async with httpx.AsyncClient(verify=settings.RR_SSL_VERIFY, timeout=15) as client:
+        # RR refuses only when the hirer's booking is past Vehicle Booking; at Vehicle Booking it ends the hire and
+        # leaves the trip booked on that truck. We refuse while the truck is booked for this hirer on any trip
+        # (user 2026-11-28; md/RR_VEHICLE_OWNERSHIP_AND_HIRE.md section 8). Nothing is sent to RR then.
+        booked_trip = await _hirer_booking_of(client, token, market_vehicle_id)
+        if booked_trip is False:
+            raise HTTPException(status_code=502, detail="Could not read the hire from RR - nothing was changed")
+        if booked_trip:
+            raise HTTPException(status_code=423, detail=HIRE_BOOKED_MSG.format(trip=booked_trip))
+        resp = await client.post(f"{settings.RR_API_BASE}/terminate_market_vehicle_request", json=payload,
+                                 headers=_json_header(token))
+    if resp.status_code not in (200, 201):
+        raise _rr_refusal(resp, "the termination")
+    return {"market_vehicle_id": market_vehicle_id, "status": "Terminated"}
 
 
 @router.post("/vehicle-hire-requests/{market_vehicle_id}/review", summary="Approve or reject a vehicle hire request")

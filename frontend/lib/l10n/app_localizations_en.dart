@@ -3864,9 +3864,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rrQuickAddHireApproved => 'Hire request approved';
 
   @override
-  String get rrQuickAddHireEmpty => 'No pending hire requests';
-
-  @override
   String get rrQuickAddHireLoadFailed => 'Could not load hire requests';
 
   @override
@@ -3976,11 +3973,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rrQuickAddRequestTimePeriod => 'Request Time Period';
 
   @override
-  String rrQuickAddRequestedByLine(String value) {
-    return 'Requested by: $value';
-  }
-
-  @override
   String rrQuickAddRequestedRangeArrow(String start, String end) {
     return 'Requested: $start → $end';
   }
@@ -4076,9 +4068,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rrQuickAddVehicleTitle => 'Add New Vehicle';
-
-  @override
-  String get rrQuickAddYourFleet => 'Your fleet';
 
   @override
   String loadsBrowserCompany(String name) {
@@ -7083,4 +7072,154 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get bookingRebookCancelledTag => 'booking cancelled on this trip';
+
+  @override
+  String get rrHireFilterAll => 'All';
+
+  @override
+  String get rrHireListEmpty => 'No hire requests';
+
+  @override
+  String get rrHireTerminate => 'Terminate';
+
+  @override
+  String get rrHireTerminationDate => 'Termination date';
+
+  @override
+  String get rrHireTerminated => 'Hire terminated';
+
+  @override
+  String get rrVehicleOwnerFirst => 'Pick the owner first';
+
+  @override
+  String get rrVehicleBodySection => 'Truck body';
+
+  @override
+  String get rrVehicleWheels => 'Number of wheels';
+
+  @override
+  String get rrVehicleAxle => 'Axle type';
+
+  @override
+  String get rrVehicleCapacity => 'Carrying capacity';
+
+  @override
+  String get rrVehicleCapacityUnit => 'Unit';
+
+  @override
+  String get rrVehicleCapacityRange => 'Enter between 100 and 70000';
+
+  @override
+  String get rrVehicleLength => 'Body length (feet)';
+
+  @override
+  String get rrVehicleHeight => 'Body height (feet)';
+
+  @override
+  String get rrVehicleTravelSection => 'Travel locations';
+
+  @override
+  String get rrVehicleLocationType => 'Location type';
+
+  @override
+  String get rrVehicleLocationPurpose => 'Purpose';
+
+  @override
+  String get rrVehicleLocationState => 'State';
+
+  @override
+  String get rrVehicleLocationCity => 'City';
+
+  @override
+  String get rrVehiclePurposeHeadOffice => 'Head Office';
+
+  @override
+  String get rrVehiclePurposeOperational => 'Operational Location';
+
+  @override
+  String get rrVehiclePurposeBranch => 'Branch';
+
+  @override
+  String get rrVehiclePurposeWarehouse => 'Warehouse';
+
+  @override
+  String get rrVehiclePurposeOther => 'Other';
+
+  @override
+  String get rrVehicleAddLocation => 'Add location';
+
+  @override
+  String get rrVehicleRemoveLocation => 'Remove location';
+
+  @override
+  String get rrVehicleSelectState => 'Please select the state';
+
+  @override
+  String get rrVehicleSelectCity => 'Please select the city';
+
+  @override
+  String get rrModelCreateButton => 'Create model';
+
+  @override
+  String get rrModelCreateTitle => 'Create vehicle model';
+
+  @override
+  String get rrModelName => 'Model name';
+
+  @override
+  String get rrModelMaker => 'Engine maker company';
+
+  @override
+  String get rrModelSize => 'Vehicle type by size';
+
+  @override
+  String get rrModelCabin => 'Vehicle type by cabin location';
+
+  @override
+  String get rrModelMode => 'Vehicle type by mode of travel';
+
+  @override
+  String get rrModelEmission => 'Emission standard';
+
+  @override
+  String get rrModelWeight => 'Allowed material weight (kg)';
+
+  @override
+  String get rrModelEngineCc => 'Engine capacity (cc)';
+
+  @override
+  String get rrModelHorsePower => 'Max engine output (HP)';
+
+  @override
+  String get rrModelTorque => 'Max torque';
+
+  @override
+  String get rrModelRpm => 'Max engine output RPM';
+
+  @override
+  String get rrModelSeats => 'Seating capacity';
+
+  @override
+  String get rrModelSave => 'Save model';
+
+  @override
+  String get rrModelRequired => 'Required';
+
+  @override
+  String get rrModelSaveFailed =>
+      'The model could not be saved. Please try again.';
+
+  @override
+  String get rrModelNoConnection =>
+      'Could not reach the server - check the internet and try again.';
+
+  @override
+  String rrModelCreated(String name) {
+    return 'Model $name created';
+  }
+
+  @override
+  String rrModelRange(String min, String max) {
+    return 'Enter between $min and $max';
+  }
 }

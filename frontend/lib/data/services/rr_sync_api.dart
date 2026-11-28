@@ -171,6 +171,15 @@ class RrSyncApi {
     required String rcNumber,
     required String ownerUserId,
     String? companyId,
+    // RR web's Add Vehicle body fields + travel locations (user, 2026-11-28)
+    String? bodyType,
+    int? numberOfWheels,
+    double? carryingCapacity,
+    String? capacityUnit,
+    String? axleType,
+    double? bodyLengthInFeet,
+    double? bodyHeightInFeet,
+    List<Map<String, dynamic>> travelLocations = const [],
   }) async {
     final resp = await _apiService.dio.post(
       '/api/rr/vehicles',
@@ -180,6 +189,14 @@ class RrSyncApi {
         'rc_number': rcNumber,
         'owner_user_id': ownerUserId,
         'company_id': companyId,
+        'body_type': bodyType,
+        'number_of_wheels': numberOfWheels,
+        'carrying_capacity': carryingCapacity,
+        'capacity_unit': capacityUnit,
+        'axle_type': axleType,
+        'body_length_in_feet': bodyLengthInFeet,
+        'body_height_in_feet': bodyHeightInFeet,
+        'travel_locations': travelLocations,
       },
     );
     return Map<String, dynamic>.from(resp.data);
@@ -245,13 +262,59 @@ class RrSyncApi {
 
   /// GET /api/rr/vehicle-hire-requests — pending hire requests for vehicles
   /// your company owns
-  Future<List<Map<String, dynamic>>> getVehicleHireRequests([String? rrToken]) async {
+  Future<List<Map<String, dynamic>>> getVehicleHireRequests({String status = 'All', String? rrToken}) async {
     final resp = await _apiService.dio.get(
       '/api/rr/vehicle-hire-requests',
-      queryParameters: {if (rrToken != null) 'rr_token': rrToken},
+      queryParameters: {'status': status, if (rrToken != null) 'rr_token': rrToken},
     );
     final items = (resp.data as Map<String, dynamic>)['items'] as List? ?? [];
     return items.cast<Map<String, dynamic>>();
+  }
+
+  /// POST /api/rr/vehicle-hire-requests/{id}/terminate — RR's terminate_market_vehicle_request (RR decides).
+  Future<void> terminateVehicleHireRequest({required String marketVehicleId, required String terminationDate,
+      String? rrToken}) async {
+    await _apiService.dio.post(
+      '/api/rr/vehicle-hire-requests/$marketVehicleId/terminate',
+      data: {if (rrToken != null) 'rr_token': rrToken, 'termination_date': terminationDate},
+    );
+  }
+
+  /// GET /api/rr/partner-companies?user_id= — the companies this RR user belongs to (Add Vehicle owner companies).
+  Future<List<Map<String, dynamic>>> getUserCompanies(String userId) async {
+    final resp = await _apiService.dio.get('/api/rr/partner-companies', queryParameters: {'user_id': userId});
+    return ((resp.data as Map?)?['companies'] as List? ?? []).cast<Map<String, dynamic>>();
+  }
+
+  /// GET /api/rr/states?q= and /api/rr/cities?q= — travel location pickers (Add Vehicle).
+  Future<List<Map<String, dynamic>>> searchRrStates(String q) async {
+    if (q.trim().length < 2) return [];
+    final resp = await _apiService.dio.get('/api/rr/states', queryParameters: {'q': q});
+    return ((resp.data as Map?)?['items'] as List? ?? []).cast<Map<String, dynamic>>();
+  }
+
+  Future<List<Map<String, dynamic>>> searchRrCities(String q) async {
+    if (q.trim().length < 2) return [];
+    final resp = await _apiService.dio.get('/api/rr/cities', queryParameters: {'q': q});
+    return ((resp.data as Map?)?['items'] as List? ?? []).cast<Map<String, dynamic>>();
+  }
+
+  /// GET /api/rr/engine-makers — RR companies that make engines (Create model's maker list).
+  Future<List<Map<String, dynamic>>> getEngineMakers() async {
+    final resp = await _apiService.dio.get('/api/rr/engine-makers');
+    return ((resp.data as Map?)?['items'] as List? ?? []).cast<Map<String, dynamic>>();
+  }
+
+  /// POST /api/rr/vehicle-engine-models — RR web's "Create model" (fields as RR web's form; empty ones left out).
+  Future<Map<String, dynamic>> createVehicleEngineModel(Map<String, dynamic> fields) async {
+    final resp = await _apiService.dio.post('/api/rr/vehicle-engine-models', data: fields);
+    return Map<String, dynamic>.from(resp.data as Map);
+  }
+
+  /// GET /api/rr/enums?name= — RR's enum lists (VehicleBodyTypes, BodyCapacityUnit).
+  Future<List<String>> getRrEnum(String name) async {
+    final resp = await _apiService.dio.get('/api/rr/enums', queryParameters: {'name': name});
+    return ((resp.data as Map?)?['values'] as List? ?? []).cast<String>();
   }
 
   /// POST /api/rr/vehicle-hire-requests/{id}/review — approve or reject
