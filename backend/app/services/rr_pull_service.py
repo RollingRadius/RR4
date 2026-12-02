@@ -599,6 +599,7 @@ async def pull_trips(db, trips: list, client, token, *, claim: bool = True) -> l
     mine = [t for t in trips if t.rr_trip_id and t.status not in ("cancelled", "completed")]
     if not mine or not token:
         return done
+    read_at, facts = datetime.now(timezone.utc), {t.id: rr_change_marks.booking_facts(t) for t in mine}
     try:
         records = await read_rr_records(client, token, mine)
     except Exception as exc:
@@ -610,6 +611,8 @@ async def pull_trips(db, trips: list, client, token, *, claim: bool = True) -> l
             continue
         try:
             db.refresh(trip)
+            if rr_change_marks.touched_since(trip, read_at, facts[trip.id]):
+                continue                     # ours is newer than this read of RR; the next look takes what is new
             before_marks = json.dumps(trip.rr_synced_doc_urls or {}, sort_keys=True)
             pulled = await pull_trip(db, trip, records.get(trip.id) or {}, etags, client, token)
             if pulled:

@@ -11,6 +11,8 @@ files copied from the disk and links repointed by scripts are never recorded as 
 
 The list lives in the trip's existing JSON column trips.rr_synced_doc_urls under CHANGED_KEY (no migration)."""
 
+from datetime import timezone
+
 CHANGED_KEY = "_changed"
 # + New Trip's parcel fields RR's create_trip has no input for could not be sent yet; the next Sync sends them.
 PARCEL_PENDING_KEY = "_parcel_pending"
@@ -58,6 +60,26 @@ def set_parcel_pending(trip, pending: bool) -> None:
     if pending:
         marks[PARCEL_PENDING_KEY] = True
     trip.rr_synced_doc_urls = marks
+
+
+def booking_facts(trip) -> tuple:
+    """Whose papers a read of RR was for. Changed since the read -> it is about the OLD driver / truck / owner / booking (a reassign
+    during a background check put the old driver's licence on the new driver's trip, fc11 2026-12-02, RR-04574)."""
+    return tuple(str(getattr(trip, c, None) or "") for c in ("rr_driver_id", "rr_vehicle_id", "transporter_rr_company_id",
+                                                            "transporter_rr_user_id", "booking_status", "status"))
+
+
+def touched_since(trip, read_at, facts=None) -> bool:
+    """Saved, synced or pulled here after `read_at`: what was read from RR then is older than our trip and must not be applied.
+    The background check reads all trips first and applies them one by one; a trip opened (or synced) in between got its new
+    values replaced by the old ones until the next look (fc11 2026-12-02, RR-69869)."""
+    if facts is not None and facts != booking_facts(trip):      # exact; updated_at is when the saving request began
+        return True
+    for name in ("updated_at", "rr_web_changed_at", "rr_synced_at", *(f"rr_s{s}_synced_at" for s in range(1, 6))):
+        at = getattr(trip, name, None)
+        if at is not None and (at if at.tzinfo else at.replace(tzinfo=timezone.utc)) > read_at:
+            return True
+    return False
 
 
 def changed_columns(trip) -> set:

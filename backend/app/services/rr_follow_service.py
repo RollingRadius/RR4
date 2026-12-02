@@ -26,7 +26,7 @@ from app.models.trip import Trip
 # modules, not names: rr_sync_service imports this module back, and tests patch these modules
 from app.services import background_leader, driver_link_service, rr_org_token_service, rr_pull_service, rr_sync_service
 from app.services import rr_booking_service as bs
-from app.services import stage1_document_service
+from app.services import rr_change_marks, stage1_document_service
 
 logger = logging.getLogger(__name__)
 
@@ -222,6 +222,7 @@ async def follow_trips(db, trips: list, client, token: str, *, claim: bool = Tru
         mine = [t for t in trips if followed(t)]
         if not mine or not token:
             return applied
+        read_at, facts = datetime.now(timezone.utc), {t.id: rr_change_marks.booking_facts(t) for t in mine}
         states = await read_rr_states(client, token, [t.rr_trip_id for t in mine])
         if states is None:
             return applied
@@ -233,6 +234,8 @@ async def follow_trips(db, trips: list, client, token: str, *, claim: bool = Tru
                 continue                     # a sync of this trip is running; it follows RR itself first
             try:
                 db.refresh(trip)
+                if rr_change_marks.touched_since(trip, read_at, facts[trip.id]):
+                    continue                 # e.g. booked another truck here meanwhile: this read of RR is older
                 kind = what_changed(trip, state)
                 if kind:
                     await apply_change(db, trip, kind, state, client, token)
