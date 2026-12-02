@@ -51,10 +51,11 @@ String _fmtDateTime(dynamic iso) {
 }
 
 /// RR web's Market Vehicles table (user, 2026-11-28): every vehicle hire, any status, with a status filter, the
-/// requested / approved / termination dates and the owner / contractor as RR web shows them. A Requested hire opens
-/// RR web's Review dialog (Approve / Reject); an Approved hire can be Terminated (RR's terminate call, RR decides -
-/// e.g. it refuses while the truck is booked on a trip). RR itself lets Admin / CSR / CSR Supervisor sessions act on
-/// any company's hire, so nothing is restricted here.
+/// requested / approved / termination dates and the owner / contractor as RR web shows them. A Requested or Rejected
+/// hire opens RR web's Review dialog (Approve / Reject - RR approves a Rejected one too); an Approved or Rejected hire
+/// can be Terminated. RR decides every action and its message is shown (follow RR fully, user 2026-12-01;
+/// md/RR_VEHICLE_OWNERSHIP_AND_HIRE.md section 12, R3 / R5 / R6). RR itself lets Admin / CSR / CSR Supervisor sessions
+/// act on any company's hire, so nothing is restricted here.
 class VehicleHireRequestsScreen extends ConsumerStatefulWidget {
   const VehicleHireRequestsScreen({super.key});
 
@@ -63,7 +64,8 @@ class VehicleHireRequestsScreen extends ConsumerStatefulWidget {
 }
 
 class _VehicleHireRequestsScreenState extends ConsumerState<VehicleHireRequestsScreen> {
-  static const _statuses = ['All', 'Requested', 'Approved', 'Rejected', 'Terminated'];
+  // RR web's filter, in its order; "Expired" is offered by RR web but never set by RR (always empty) - kept as RR web.
+  static const _statuses = ['All', 'Requested', 'Approved', 'Expired', 'Rejected', 'Terminated'];
   List<Map<String, dynamic>> _items = [];
   String _status = 'All';
   bool _loading = true;
@@ -103,6 +105,7 @@ class _VehicleHireRequestsScreenState extends ConsumerState<VehicleHireRequestsS
       case 'All':        return l10n.rrHireFilterAll;
       case 'Requested':  return l10n.rrQuickAddStatusRequested;
       case 'Approved':   return l10n.rrQuickAddStatusApproved;
+      case 'Expired':    return l10n.rrQuickAddStatusExpired;
       case 'Rejected':   return l10n.rrQuickAddStatusRejected;
       case 'Terminated': return l10n.rrQuickAddStatusTerminated;
       default:           return status;
@@ -236,7 +239,7 @@ class _VehicleHireRequestsScreenState extends ConsumerState<VehicleHireRequestsS
           final item = _items[i];
           final status = item['status'] as String? ?? '';
           final acting = _actingOnId == item['market_vehicle_id'];
-          final canReview = status == 'Requested';
+          final canReview = status == 'Requested' || status == 'Rejected';   // RR approves a Rejected hire (R3)
           final vehicle = [item['vehicle_number'], item['vehicle_model']]
               .where((v) => v != null && v.toString().isNotEmpty)
               .join(' | ');
@@ -293,7 +296,7 @@ class _VehicleHireRequestsScreenState extends ConsumerState<VehicleHireRequestsS
                     const SizedBox(height: 2),
                     Text(l10n.rrQuickAddTerminatedLine(_fmtDateTime(item['termination_date'])), style: _inter(size: 12)),
                   ],
-                  if (status == 'Approved') ...[
+                  if (status == 'Approved' || status == 'Rejected') ...[   // RR terminates a Rejected hire too (R5)
                     const SizedBox(height: 8),
                     Align(
                       alignment: Alignment.centerRight,
@@ -338,30 +341,51 @@ class _ReviewRequestDialogState extends State<_ReviewRequestDialog> {
   DateTime? _start;
   DateTime? _end;
 
+  /// RR web's review dialog (approve-market-vehicle-request, test + prod; user 2026-12-01: follow RR fully): the
+  /// approved start / end are date AND time, required, with no limits (past dates and an end before the start are
+  /// allowed - gap H8), and pre-filled with the hire's approved dates when it has them.
+  @override
+  void initState() {
+    super.initState();
+    _start = _rrLocal(widget.item['approved_start_date']);
+    _end = _rrLocal(widget.item['approved_end_date']);
+  }
+
+  /// RR's naive UTC digits -> the device's local time (see _fmtDateTime).
+  static DateTime? _rrLocal(dynamic iso) {
+    final naive = iso is String ? DateTime.tryParse(iso) : null;
+    if (naive == null) return null;
+    return DateTime.utc(naive.year, naive.month, naive.day, naive.hour, naive.minute, naive.second).toLocal();
+  }
+
   Future<void> _pickDate({required bool isStart}) async {
     final l10n = AppLocalizations.of(context);
     final now = DateTime.now();
     final initial = isStart ? (_start ?? now) : (_end ?? (_start ?? now).add(const Duration(days: 7)));
-    final firstDate = isStart ? now.subtract(const Duration(days: 1)) : (_start ?? now);
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
-      firstDate: firstDate,
-      lastDate: now.add(const Duration(days: 365)),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
       helpText: isStart ? l10n.rrQuickAddApprovedStartDate : l10n.rrQuickAddApprovedEndDate,
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
+    final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(initial));
+    if (time == null) return;
+    final combined = DateTime(picked.year, picked.month, picked.day, time.hour, time.minute);
     setState(() {
       if (isStart) {
-        _start = picked;
-        if (_end != null && _end!.isBefore(picked)) _end = null;
+        _start = combined;
       } else {
-        _end = picked;
+        _end = combined;
       }
     });
   }
 
-  String _fmtPicked(DateTime? d) => d == null ? AppLocalizations.of(context).driverOnboardSelectDate : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+  String _fmtPicked(DateTime? d) => d == null
+      ? AppLocalizations.of(context).driverOnboardSelectDate
+      : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year} '
+          '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
   @override
   Widget build(BuildContext context) {

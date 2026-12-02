@@ -173,12 +173,14 @@ class _AddMarketVehicleScreenState extends ConsumerState<AddMarketVehicleScreen>
     final l10n = AppLocalizations.of(context);
     final now = DateTime.now();
     final initial = isStart ? (_startDate ?? now) : (_endDate ?? (_startDate ?? now).add(const Duration(days: 7)));
-    final firstDate = isStart ? now.subtract(const Duration(days: 1)) : (_startDate ?? now);
+    // No limits, as RR web's datetime-local inputs (hire-market-vehicle.component.html, test + prod; user 2026-12-01:
+    // follow RR fully). Past dates and an end before the start are allowed - gap H8 in
+    // md/RR_VEHICLE_OWNERSHIP_AND_HIRE.md section 12.
     final pickedDate = await showDatePicker(
       context: context,
       initialDate: initial,
-      firstDate: firstDate,
-      lastDate: now.add(const Duration(days: 365)),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
       helpText: isStart ? l10n.rrQuickAddHiringDateFrom : l10n.rrQuickAddHiringDateTo,
     );
     if (pickedDate == null || !mounted) return;
@@ -191,7 +193,6 @@ class _AddMarketVehicleScreenState extends ConsumerState<AddMarketVehicleScreen>
     setState(() {
       if (isStart) {
         _startDate = combined;
-        if (_endDate != null && _endDate!.isBefore(combined)) _endDate = null;
       } else {
         _endDate = combined;
       }

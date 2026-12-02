@@ -74,6 +74,8 @@ services:
       dockerfile: Dockerfile
       target: development
     container_name: fleet_backend
+    # 2 workers like prod (user, 2026-11-26); no --reload: restart the backend after each deploy.
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
     restart: unless-stopped
     env_file:
       - .env.docker
@@ -90,7 +92,7 @@ services:
 
       ENVIRONMENT: development
       PORT: 8000
-      WORKERS: 1
+      WORKERS: 2
 
       RUN_INIT_DB: "false"
       RUN_SEED_DATA: "false"

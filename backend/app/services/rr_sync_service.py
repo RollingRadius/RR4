@@ -32,6 +32,7 @@ from sqlalchemy import text
 from app.config import settings
 from app.core.document_map import OWNER
 from app.core.rr_time import from_rr, to_rr
+from app.services import rr_booking_service as bs
 from app.services import rr_change_marks
 from app.services import rr_follow_service   # a module: it imports this one back
 from app.services.stage1_document_service import (link_owner_documents, resolve_owner, save_stage1_document,
@@ -1253,6 +1254,24 @@ async def _sync_stage1_docs(trip, client: httpx.AsyncClient, token: str, db) -> 
                 accepted.append("cheque")
         else:
             accepted.append("cheque")   # nothing changed since RR took it
+
+    # The Helper goes only when someone changed him here: a trip that never had one must not empty RR's crew.
+    if "s1_helper_rr_user_id" in rr_change_marks.changed_columns(trip):
+        attempted = True
+        crew_driver = trip.rr_driver_id or driver_rr_id
+        if not (trip.rr_trip_id and vehicle_rr_id and crew_driver):
+            errors.append("Helper: the trip has no truck and driver in RR yet")
+        else:
+            try:
+                ok, err = await bs.save_helper_in_rr(
+                    client, token, rr_trip_id=trip.rr_trip_id, rr_vehicle_id=vehicle_rr_id,
+                    rr_driver_id=crew_driver, rr_helper_id=trip.s1_helper_rr_user_id)
+            except httpx.HTTPError as exc:
+                ok, err = False, f"could not reach RR ({exc})"
+            if not ok:
+                errors.append(f"Helper: {err}")
+            else:
+                accepted.append("helper")
 
     if not attempted and not errors:
         return  # neither vehicle nor driver resolvable yet — nothing to do

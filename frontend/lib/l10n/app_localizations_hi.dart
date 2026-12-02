@@ -2529,6 +2529,21 @@ class AppLocalizationsHi extends AppLocalizations {
   String get stageS1SearchDriver => 'नाम या फ़ोन से चालक खोजें';
 
   @override
+  String get stageS1Helper => 'हेल्पर (खलासी) — ज़रूरी नहीं';
+
+  @override
+  String get stageS1HelperIsDriver => 'ट्रिप का चालक ही हेल्पर नहीं हो सकता';
+
+  @override
+  String get stageS1NoHelper => 'कोई हेल्पर नहीं जोड़ा गया';
+
+  @override
+  String get stageS1RemoveHelper => 'हेल्पर हटाएं';
+
+  @override
+  String get stageS1SearchHelper => 'नाम या फ़ोन से हेल्पर खोजें';
+
+  @override
   String get stageS1SecDriver => 'चालक की जानकारी';
 
   @override
@@ -4010,6 +4025,9 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get rrQuickAddStatusApproved => 'Approved';
+
+  @override
+  String get rrQuickAddStatusExpired => 'Expired';
 
   @override
   String get rrQuickAddStatusRejected => 'Rejected';
@@ -7195,4 +7213,86 @@ class AppLocalizationsHi extends AppLocalizations {
   String rrModelRange(String min, String max) {
     return '$min से $max के बीच भरें';
   }
+
+  @override
+  String get bookingAmountRange =>
+      'बुकिंग रकम ₹999 से ₹99,999,999 के बीच होनी चाहिए (दशमलव के बाद 5 अंक तक), जैसे RR web में।';
+
+  @override
+  String get bookingDateOptional => 'बुकिंग की तारीख और समय';
+
+  @override
+  String get bookingDateNow => 'अभी';
+
+  @override
+  String get bookingDateHint =>
+      'अभी ही रहने दें, या पहले की तारीख चुनें (ट्रिप की तारीख से पहले नहीं)।';
+
+  @override
+  String get createTripBackDate => 'ट्रिप की तारीख और समय';
+
+  @override
+  String get createTripBackDateHint =>
+      'अभी ही रहने दें, या पहले हो चुकी ट्रिप के लिए पहले की तारीख चुनें।';
+
+  @override
+  String get bookingMenuSettings => 'बुकिंग सेटिंग्स';
+
+  @override
+  String get bookingMenuEditProvider => 'वाहन प्रोवाइडर एडिट करें';
+
+  @override
+  String get bookingSettingsTitle => 'बुकिंग सेटिंग्स';
+
+  @override
+  String get bookingSettingsBonus => 'बोनस दें';
+
+  @override
+  String get bookingSettingsPodDate => 'पीओडी पेमेंट की अनुमानित तारीख';
+
+  @override
+  String get bookingSettingsPick => 'तारीख और समय चुनें';
+
+  @override
+  String get bookingSettingsSaved => 'बुकिंग सेटिंग्स RR में सेव हो गईं';
+
+  @override
+  String get editProviderTitle => 'वाहन प्रोवाइडर एडिट करें';
+
+  @override
+  String editProviderIntro(String trip) {
+    return 'RR ट्रिप $trip का वाहन प्रोवाइडर, ट्रक, बुकिंग की तारीख या रकम बदलें। चालक वही रहेगा।';
+  }
+
+  @override
+  String get editProviderCompany => 'कंपनी';
+
+  @override
+  String get editProviderPerson => 'व्यक्ति';
+
+  @override
+  String get editProviderCompanyLabel => 'वाहन ओनर कंपनी';
+
+  @override
+  String get editProviderUserLabel => 'वाहन प्रोवाइडर (फ़ोन नंबर)';
+
+  @override
+  String get editProviderOneRequired =>
+      'वाहन प्रोवाइडर व्यक्ति या वाहन ओनर कंपनी में से एक ज़रूरी है।';
+
+  @override
+  String get editProviderVehicle => 'वाहन नंबर (RC)';
+
+  @override
+  String get editProviderDate => 'बुकिंग की तारीख और समय';
+
+  @override
+  String get editProviderAmountRule =>
+      'बुकिंग रकम डालें (0 या ज़्यादा, दशमलव के बाद 5 अंक तक)।';
+
+  @override
+  String get editProviderCsrNote => 'RR इसे सिर्फ़ CSR लॉगिन से सेव करता है।';
+
+  @override
+  String get editProviderSaved => 'वाहन प्रोवाइडर RR में बदल गया';
 }

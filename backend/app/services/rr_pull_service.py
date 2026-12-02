@@ -5,7 +5,9 @@ Only what our app has is compared (RR-only fields are never read). Per field:
 - same on both sides                                         -> nothing;
 - our user changed it and it is not sent yet (rr_change_marks) -> ours wins (the sync sends it);
 - ours is filled but its stage never synced                  -> ours wins (not sent yet);
-- RR has nothing                                             -> nothing (RR web does not wipe our data);
+- RR has nothing                                             -> nothing (RR web does not wipe our data; only the
+                                                                Helper removed from RR's crew leaves our trip too,
+                                                                and emptied parcel details - rr_parcel_details.py);
 - otherwise RR web changed it                                -> copied into our trip, never sent back.
 Photos: RR keeps a photo as a file record; RR web replaces a photo IN PLACE (same id, new bytes - F15), so a photo is
 seen by "file id @ file etag" (kept per trip in trips.rr_synced_doc_urls[_RR_SEEN]); a photo is downloaded only
@@ -29,7 +31,8 @@ from app.core.document_map import UPLOAD_COLUMNS
 from app.models import trip_booking_event as ev
 from app.models.document import DriverDocument, OwnerDocument, TripDocument, VehicleDocument
 # modules, not names: rr_sync_service imports this module back (through rr_follow_service), and tests patch them
-from app.services import rr_change_marks, rr_sync_service, stage1_document_service, trip_document_service
+from app.services import rr_booking_service as bs
+from app.services import rr_change_marks, rr_parcel_details, rr_sync_service, stage1_document_service, trip_document_service
 from app.services.upload_storage import describe_upload
 
 logger = logging.getLogger(__name__)
@@ -156,7 +159,7 @@ PHOTOS = (
 )
 LABELS = {c: lab for c, *_x, lab in VALUES} | {c: lab for c, *_x, lab in PHOTOS} | {
     "s3_loaded_truck_weight_kg": "Kanta weight", "s3_actual_invoice_value": "Invoice value",
-    "s3_material_doc_urls": "Invoice / material photos"}
+    "s3_material_doc_urls": "Invoice / material photos", "s1_helper_rr_user_id": "Helper"} | rr_parcel_details.LABELS
 
 
 # ── normalising for comparison ──────────────────────────────────────────────────
@@ -252,6 +255,16 @@ def value_to_pull(trip, column, stage, rr_raw, kind):
     return True, _to_column(column, rr_raw, kind)
 
 
+def helper_to_pull(trip, rr_trip: dict | None):
+    """(take?, RR's Helper user id or None = removed on RR web). Pure. Nothing is taken when RR's crew was not read, nor
+    over a Helper changed here and not sent yet."""
+    crew = (rr_trip or {}).get("crew")
+    if not crew or "s1_helper_rr_user_id" in rr_change_marks.changed_columns(trip):
+        return False, None
+    helper = bs.crew_helper(crew)
+    return helper != (trip.s1_helper_rr_user_id or None), helper
+
+
 def weight_to_pull(trip, kanta: dict | None):
     """(take?, kg string, unit) for RR's actual_kanta_weight. Pure."""
     if not kanta or kanta.get("weight") in (None, ""):
@@ -281,9 +294,13 @@ def photo_action(trip, column, stage, rr_file_id, rr_etag, stored_rr_file_id):
     if seen == ref:
         return "skip"
     seen_id = seen.split("@")[0] if seen else None
+    may_take = may_take_rr(trip, column, stage, bool(getattr(trip, column, None)))
     if stored_rr_file_id == rr_file_id and seen_id != rr_file_id:
-        return "baseline"                 # first look, or the file we just sent: RR holds exactly ours
-    if not may_take_rr(trip, column, stage, bool(getattr(trip, column, None))):
+        # First look at the file we sent (same RR id). RR web may already have replaced it IN PLACE (same id, new
+        # bytes) before this first look - "RR holds exactly ours" was assumed and that change was never pulled (found
+        # 2026-12-01). So the bytes are compared when RR's may be taken; same bytes -> only remembered.
+        return "check" if may_take else "baseline"
+    if not may_take:
         return "skip"
     return "check"
 
@@ -311,7 +328,8 @@ async def _get_many(client, token, resource, where, projection, n):
 
 
 async def read_rr_records(client, token, trips) -> dict:
-    """{trip.id: {"parcel", "trip", "driver", "vehicle", "owner", "bank"}} plus "_etags": {file id: etag}."""
+    """{trip.id: {"parcel", "trip", "driver", "vehicle", "owner", "bank", "read_at"}} plus "_etags": {file id: etag}."""
+    read_at = datetime.now(timezone.utc)
     out, ids = {}, lambda attr: list(dict.fromkeys(getattr(t, attr) for t in trips if getattr(t, attr, None)))
     parcels, rtrips, drivers, vehicles, owners = (ids("rr_parcel_id"), ids("rr_trip_id"), ids("rr_driver_id"),
                                                   ids("rr_vehicle_id"), ids("transporter_rr_company_id"))
@@ -332,8 +350,8 @@ async def read_rr_records(client, token, trips) -> dict:
         return True
 
     await read("parcel", "parcels", parcels, "_id", {"documents": 1, "actual_kanta_weight": 1, "loading": 1,
-                                                     "unloading": 1, "cost": 1})
-    await read("trip", "trips", rtrips, "_id", {"trip_documents": 1})
+                                                     "unloading": 1, **rr_parcel_details.PROJECTION})
+    await read("trip", "trips", rtrips, "_id", {"trip_documents": 1, "crew": 1})
     if not await read("driver", "users", drivers, "_id", {"identities": 1}):
         for d in drivers:                     # LP / RR-ops logins may not list users: RR's own per-user read
             try:
@@ -349,7 +367,7 @@ async def read_rr_records(client, token, trips) -> dict:
                                                                          "account_identity": 1},
                extra={"primary": True}, per=2)
     for t in trips:
-        out[t.id] = {"parcel": by.get(("parcel", str(t.rr_parcel_id))), "trip": by.get(("trip", str(t.rr_trip_id))),
+        out[t.id] = {"parcel": by.get(("parcel", str(t.rr_parcel_id))), "trip": by.get(("trip", str(t.rr_trip_id))), "read_at": read_at,
                      "driver": by.get(("driver", str(t.rr_driver_id))),
                      "vehicle": by.get(("vehicle", str(t.rr_vehicle_id))),
                      "owner": by.get(("owner", str(t.transporter_rr_company_id))),
@@ -475,12 +493,14 @@ async def _pull_material_docs(db, trip, parcel: dict, etags: dict, client, token
     rows = [_stored_row(db, u) for u in ours]
     ours_rr_ids = [getattr(r, "rr_file_id", None) for r in rows]
     marks = dict(trip.rr_synced_doc_urls or {})
-    if ours and ours_rr_ids == ids and (not seen or seen.split("@")[0].split(",")[0] != ids[0]):
-        marks.setdefault(RR_SEEN_KEY, {})[column] = ref       # RR holds exactly what we sent: remember only
-        trip.rr_synced_doc_urls = marks
-        return False
+    first_look_at_ours = ours and ours_rr_ids == ids and (not seen or seen.split("@")[0].split(",")[0] != ids[0])
     if not may_take_rr(trip, column, 3, bool(ours)):
+        if first_look_at_ours:
+            marks.setdefault(RR_SEEN_KEY, {})[column] = ref   # RR holds what we sent and ours may not be replaced: remember
+            trip.rr_synced_doc_urls = marks
         return False
+    # (a first look at the files we sent falls through: RR web may have replaced one IN PLACE - the bytes are compared
+    # below and, when they are the same, only remembered; found 2026-12-01)
     items = []
     for fid in ids:
         got = await rr_sync_service._download_rr_file(fid, client, token)
@@ -507,6 +527,25 @@ async def _pull_material_docs(db, trip, parcel: dict, etags: dict, client, token
     return True
 
 
+async def _pull_helper(trip, rr_trip: dict | None, client, token) -> bool:
+    """RR web's Helper (added, changed or removed) onto the trip. False when nothing changed or he could not be read
+    (tried again at the next look)."""
+    take, helper = helper_to_pull(trip, rr_trip)
+    if not take:
+        return False
+    name = phone = None
+    if helper:
+        resp = await client.get(f"{settings.RR_API_BASE}/get_user_record_by_id", headers=_hdr(token),
+                                params={"record_id": helper})
+        if resp.status_code != 200:
+            return False
+        user = resp.json() or {}
+        name = (user.get("name") or "")[:100] or None
+        phone = str((user.get("phone") or {}).get("number") or "")[:20] or None
+    trip.s1_helper_rr_user_id, trip.s1_helper_name, trip.s1_helper_phone = helper, name, phone
+    return True
+
+
 async def pull_trip(db, trip, records: dict, etags: dict, client, token) -> list[str]:
     """Copy RR web's changes into this trip (see module doc). Returns the columns pulled; the caller commits."""
     pulled = []
@@ -518,6 +557,10 @@ async def pull_trip(db, trip, records: dict, etags: dict, client, token) -> list
         if take:
             setattr(trip, column, value)
             pulled.append(column)
+    if not rr_change_marks.parcel_pending(trip):
+        pulled += await rr_parcel_details.pull(trip, records.get("parcel"), records.get("read_at"), client, token)
+    if has_booking and await _pull_helper(trip, records.get("trip"), client, token):
+        pulled.append("s1_helper_rr_user_id")
     take, kg, unit = weight_to_pull(trip, (records.get("parcel") or {}).get("actual_kanta_weight"))
     if take:
         trip.s3_loaded_truck_weight_kg, trip.s3_loaded_truck_weight_unit = kg, unit
@@ -567,14 +610,14 @@ async def pull_trips(db, trips: list, client, token, *, claim: bool = True) -> l
             continue
         try:
             db.refresh(trip)
-            before_seen = json.dumps((trip.rr_synced_doc_urls or {}).get(RR_SEEN_KEY), sort_keys=True)
+            before_marks = json.dumps(trip.rr_synced_doc_urls or {}, sort_keys=True)
             pulled = await pull_trip(db, trip, records.get(trip.id) or {}, etags, client, token)
             if pulled:
                 db.add(ev.TripBookingEvent(trip_id=trip.id, event=RR_WEB_UPDATED, rr_trip_id=trip.rr_trip_id,
                                            created_by=None, reason=", ".join(LABELS.get(c, c) for c in pulled)[:2000]))
                 trip.rr_web_changed_at = datetime.now(timezone.utc)
                 done.append((trip, pulled))
-            if pulled or json.dumps((trip.rr_synced_doc_urls or {}).get(RR_SEEN_KEY), sort_keys=True) != before_seen:
+            if pulled or json.dumps(trip.rr_synced_doc_urls or {}, sort_keys=True) != before_marks:
                 db.commit()
             if pulled:
                 logger.info(f"[RR Pull] {trip.trip_number}: pulled from RR web: {', '.join(pulled)}")

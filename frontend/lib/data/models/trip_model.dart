@@ -25,6 +25,8 @@ class TripModel {
   final String? startDate;
   final String? endDate;
   final String? createdAt;
+  /// + New Trip on an earlier date (RR's trip-level back date, migration 116); null = [createdAt].
+  final String? rrBackEntryDate;
   final String? updatedAt;
   final int currentStage;
   /// Whether Field Executives must fill Stage 1 for this trip — a live
@@ -38,6 +40,10 @@ class TripModel {
   // ── Stage 1 fields ───────────────────────────────────────────────────────────
   final String? s1DriverName;
   final String? s1DriverPhone;
+  /// The truck's Helper (khalassi), an RR user; null = none (RR's trips.crew "Helper").
+  final String? s1HelperRrUserId;
+  final String? s1HelperName;
+  final String? s1HelperPhone;
   final String? s1DrivingLicense;
   final String? s1DrivingLicenseUrl;
   final String? s1DrivingLicenseBackUrl;
@@ -244,12 +250,16 @@ class TripModel {
     this.startDate,
     this.endDate,
     this.createdAt,
+    this.rrBackEntryDate,
     this.updatedAt,
     this.currentStage = 0,
     this.s1Required = true,
     this.driverTrackingStopped = false,
     this.s1DriverName,
     this.s1DriverPhone,
+    this.s1HelperRrUserId,
+    this.s1HelperName,
+    this.s1HelperPhone,
     this.s1DrivingLicense,
     this.s1DrivingLicenseUrl,
     this.s1DrivingLicenseBackUrl,
@@ -427,12 +437,16 @@ class TripModel {
       startDate: json['start_date'] as String?,
       endDate: json['end_date'] as String?,
       createdAt: json['created_at'] as String?,
+      rrBackEntryDate: json['rr_back_entry_date'] as String?,
       updatedAt: json['updated_at'] as String?,
       currentStage: json['current_stage'] as int? ?? 0,
       s1Required: json['s1_required'] as bool? ?? true,
       driverTrackingStopped: json['driver_tracking_stopped'] as bool? ?? false,
       s1DriverName: json['s1_driver_name'] as String?,
       s1DriverPhone: json['s1_driver_phone'] as String?,
+      s1HelperRrUserId: json['s1_helper_rr_user_id'] as String?,
+      s1HelperName: json['s1_helper_name'] as String?,
+      s1HelperPhone: json['s1_helper_phone'] as String?,
       s1DrivingLicense: json['s1_driving_license'] as String?,
       s1DrivingLicenseUrl: json['s1_driving_license_url'] as String?,
       s1DrivingLicenseBackUrl: json['s1_driving_license_back_url'] as String?,

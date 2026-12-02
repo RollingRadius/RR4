@@ -425,10 +425,12 @@ class _SectionHeader extends StatelessWidget {
               : null,
         ),
         const SizedBox(width: 10),
-        Text(
-          title,
-          style: GoogleFonts.manrope(
-              fontSize: 14, fontWeight: FontWeight.w700, color: _onSurface),
+        Expanded(
+          child: Text(
+            title,
+            style: GoogleFonts.manrope(
+                fontSize: 14, fontWeight: FontWeight.w700, color: _onSurface),
+          ),
         ),
         const Spacer(),
         if (completed)
@@ -507,6 +509,10 @@ class _Stage1Card extends StatelessWidget {
           const SizedBox(height: 14),
           _InfoRow(label: 'Driver Name', value: trip.s1DriverName),
           _InfoRow(label: 'Driver Phone', value: trip.s1DriverPhone),
+          if (trip.s1HelperRrUserId != null) ...[
+            _InfoRow(label: 'Helper Name', value: trip.s1HelperName),
+            _InfoRow(label: 'Helper Phone', value: trip.s1HelperPhone),
+          ],
           _InfoRow(label: 'Driving License', value: trip.s1DrivingLicense),
           _InfoRow(label: 'Aadhaar', value: trip.s1Aadhaar),
           _InfoRow(label: 'RC Number', value: trip.s1Rc),
@@ -800,13 +806,15 @@ class _Stage4Card extends StatelessWidget {
                   color: notified ? const Color(0xFF006B5E) : _secondary,
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  notified
-                      ? 'You were notified by the logistic partner'
-                      : 'Logistic partner has not sent a notification yet',
-                  style: GoogleFonts.inter(
-                      fontSize: 11,
-                      color: notified ? const Color(0xFF006B5E) : _secondary),
+                Expanded(
+                  child: Text(
+                    notified
+                        ? 'You were notified by the logistic partner'
+                        : 'Logistic partner has not sent a notification yet',
+                    style: GoogleFonts.inter(
+                        fontSize: 11,
+                        color: notified ? const Color(0xFF006B5E) : _secondary),
+                  ),
                 ),
               ],
             ),

@@ -1025,6 +1025,49 @@ class _Stage1FormState extends ConsumerState<_Stage1Form> {
   bool _pulseReassign = false;
   bool _reassigning = false;
 
+  // ── Helper (khalassi) - an RR user, as RR web's crew dialog; LP/RR-ops pick, the FE sees him ────────────────────
+  // Until someone changes him here the trip's own Helper shows, so one changed on RR web is never sent back over.
+  final _helperSearchCtrl = TextEditingController();
+  bool _helperChanged = false;
+  Map<String, dynamic>? _pickedHelper;   // {user_id, name, phone}; null while changed = removed
+
+  Map<String, dynamic>? get _helper => _helperChanged
+      ? _pickedHelper
+      : widget.trip.s1HelperRrUserId == null
+          ? null
+          : {
+              'user_id': widget.trip.s1HelperRrUserId,
+              'name': widget.trip.s1HelperName,
+              'phone': widget.trip.s1HelperPhone,
+            };
+
+  Map<String, dynamic> get _helperFields => !_helperChanged
+      ? const {}
+      : {
+          'helper_changed': true,
+          'helper_rr_user_id': _pickedHelper?['user_id'] ?? '',
+          'helper_name': _pickedHelper?['name'] ?? '',
+          'helper_phone': _pickedHelper?['phone'] ?? '',
+        };
+
+  void _setHelper(Map<String, dynamic>? person) {
+    if (person != null && person['user_id'] == widget.trip.rrDriverId) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(AppLocalizations.of(context).stageS1HelperIsDriver, style: _inter(size: 13, color: Colors.white)),
+        backgroundColor: _error,
+        behavior: SnackBarBehavior.floating,
+      ));
+      return;
+    }
+    _helperSearchCtrl.clear();
+    _touchField('helper');
+    setState(() {
+      _helperChanged = true;
+      _pickedHelper = person;
+    });
+    _onFieldChanged();
+  }
+
   bool get _canManageRr {
     final user = ref.read(authProvider).user;
     return user?.roleKey == 'logistic_partner' || user?.isLpRrOperations == true;
@@ -1426,6 +1469,11 @@ class _Stage1FormState extends ConsumerState<_Stage1Form> {
       _insuranceNumber.text = d['insurance_number'] as String? ?? '';
       _panNumber.text      = d['pan_number']      as String? ?? '';
       _taxExpiry           = _parseLocal(d['tax_declaration_expiry'] as String?);
+      _helperChanged       = d['helper_changed'] == true;
+      final helperId       = d['helper_rr_user_id'] as String? ?? '';
+      _pickedHelper        = helperId.isEmpty
+          ? null
+          : {'user_id': helperId, 'name': d['helper_name'], 'phone': d['helper_phone']};
       _dlDoc              = _restoreFile(d, 'dl_doc');
       _dlBackDoc          = _restoreFile(d, 'dl_back_doc');
       _aadhaarDoc         = _restoreFile(d, 'aadhaar_doc');
@@ -1513,6 +1561,7 @@ class _Stage1FormState extends ConsumerState<_Stage1Form> {
           'insurance_number': _insuranceNumber.text.trim(),
           'pan_number':      _panNumber.text.trim(),
           if (_taxExpiry != null) 'tax_declaration_expiry': _taxExpiry!.toUtc().toIso8601String(),
+          ..._helperFields,
           if (_rrPrefillAttemptedFor != null) '_rr_prefill_for': _rrPrefillAttemptedFor,
           if (_rrPreviewFileIds.isNotEmpty) '_rr_preview_file_ids': _rrPreviewFileIds,
           ..._fileDraftEntry(_dlDoc,              'dl_doc'),
@@ -1551,7 +1600,7 @@ class _Stage1FormState extends ConsumerState<_Stage1Form> {
     for (final c in [
       _driverName, _driverPhone, _drivingLicense, _aadhaar,
       _rcNumber, _pucNumber, _fitnessNumber, _permitNumber, _insuranceNumber, _panNumber,
-      _newDriverSearchCtrl,
+      _newDriverSearchCtrl, _helperSearchCtrl,
     ]) {
       c.dispose();
     }
@@ -1799,6 +1848,7 @@ class _Stage1FormState extends ConsumerState<_Stage1Form> {
       if (_panNumber.text.trim().isNotEmpty) 'pan_number': _panNumber.text.trim().toUpperCase(),
       // A plain calendar date (no time, no time zone) - RR keeps it as that day
       if (_taxExpiry != null) 'tax_declaration_expiry': _taxExpiry!.toUtc().toIso8601String(),
+      ..._helperFields,
     };
 
     void _addFile(String key, ({Uint8List bytes, String name})? f) {
@@ -1825,6 +1875,7 @@ class _Stage1FormState extends ConsumerState<_Stage1Form> {
 
     if (ok && mounted) {
       final l10n = AppLocalizations.of(context);
+      setState(() => _helperChanged = false);   // saved: the trip's own Helper shows again
       final msg = isEdit ? l10n.stageS1Updated : l10n.stageS1Saved;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -1897,6 +1948,66 @@ class _Stage1FormState extends ConsumerState<_Stage1Form> {
           const SizedBox(height: 8),
         ],
       );
+
+  /// The truck's Helper: the picked person (with remove), else the RR user search, else "no helper".
+  Widget _helperSection(AppLocalizations l10n) {
+    final helper = _helper;
+    final canEdit = _canManageRr && !widget.readOnly;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l10n.stageS1Helper, style: _inter(size: 13, weight: FontWeight.w700, color: _onSurface)),
+        const SizedBox(height: 8),
+        if (helper != null)
+          Container(
+            padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+            decoration: BoxDecoration(
+              color: _surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _border),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.person_outline_rounded, size: 20, color: _secondary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('${helper['name'] ?? '—'}',
+                          style: _inter(size: 13, weight: FontWeight.w600, color: _onSurface)),
+                      if ('${helper['phone'] ?? ''}'.isNotEmpty)
+                        Text('${helper['phone']}', style: _inter(size: 12, color: _secondary)),
+                    ],
+                  ),
+                ),
+                if (canEdit)
+                  IconButton(
+                    tooltip: l10n.stageS1RemoveHelper,
+                    icon: const Icon(Icons.close_rounded, size: 20, color: _secondary),
+                    onPressed: () => _setHelper(null),
+                  )
+                else
+                  const SizedBox(height: 40),
+              ],
+            ),
+          )
+        else if (canEdit)
+          RrSearchField<Map<String, dynamic>>(
+            label: l10n.stageS1SearchHelper,
+            controller: _helperSearchCtrl,
+            search: (q) => runRrAction(context, ref, () => ref.read(rrSyncApiProvider).searchRrUsers(q)),
+            itemLabel: (u) => u['name'] as String? ?? '',
+            itemSubtitle: (u) => u['phone'] as String? ?? '',
+            onSelected: _setHelper,
+          )
+        else
+          Text(l10n.stageS1NoHelper, style: _inter(size: 12, color: _secondary)),
+        _FieldAttribution(username: _attrOf('helper')),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
 
   /// Optional number field for a vehicle doc (RC/PUC/Fitness/Permit) — sits
   /// alongside its upload, same as DL/Aadhaar number fields do for driver docs.
@@ -2168,6 +2279,7 @@ class _Stage1FormState extends ConsumerState<_Stage1Form> {
               ),
             ),
             const SizedBox(height: 8),
+            _helperSection(l10n),
 
             // ── Vehicle Documents ──────────────────────────────────────────────
             _SectionHeader(icon: Icons.directions_car_outlined, title: l10n.stageS1SecVehicleDocs),

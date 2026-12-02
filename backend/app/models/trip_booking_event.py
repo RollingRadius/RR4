@@ -19,6 +19,9 @@ RR_WEB_TRIP_CANCELLED = "rr_web_trip_cancelled"
 RR_WEB_BOOKING_CANCELLED = "rr_web_booking_cancelled"
 RR_WEB_REBOOKED = "rr_web_rebooked"
 RR_WEB_DRIVER_CHANGED = "rr_web_driver_changed"
+# Vehicle provider / truck / booking amount / booking date changed after booking (RR web's CSR "Edit vehicle provider",
+# user 2026-12-01; migration 116)
+PROVIDER_EDITED = "provider_edited"
 
 
 class TripBookingEvent(Base):
@@ -49,4 +52,5 @@ class TripBookingEvent(Base):
     new_owner_rr_company_id = Column(String(24), nullable=True)
     new_owner_rr_user_id = Column(String(24), nullable=True)
 
-    booking_amount = Column(Numeric(12, 2), nullable=True)
+    booking_amount = Column(Numeric(15, 5), nullable=True)
+    booking_date = Column(TIMESTAMP(timezone=True), nullable=True)     # re-booking / provider edit date (migration 116)

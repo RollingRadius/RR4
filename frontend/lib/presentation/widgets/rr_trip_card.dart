@@ -518,6 +518,11 @@ class _RrTripCardState extends ConsumerState<RrTripCard> {
             canCancelBooking(trip), danger: true),
       item('cancel_trip', canCancelTrip(trip) ? l10n.bookingMenuCancelTrip : l10n.bookingMenuCancelTripDisabled,
           canCancelTrip(trip), danger: true),
+      // RR web's CSR controls after a booking (user 2026-12-01): booking settings + edit vehicle provider
+      if (canEditBooking(trip)) ...[
+        item('booking_settings', l10n.bookingMenuSettings, true),
+        item('edit_provider', l10n.bookingMenuEditProvider, true),
+      ],
     ];
   }
 
@@ -534,6 +539,11 @@ class _RrTripCardState extends ConsumerState<RrTripCard> {
         changed = await runRebook(context, ref, trip);
       case 'cancel_trip':
         changed = await runCancelTrip(context, ref, trip);
+      case 'booking_settings':
+        await runBookingSettings(context, ref, trip);       // RR only; nothing on our trip changes
+        return;
+      case 'edit_provider':
+        changed = await runEditProvider(context, ref, trip);
     }
     if (!changed || !mounted) return;
     try {

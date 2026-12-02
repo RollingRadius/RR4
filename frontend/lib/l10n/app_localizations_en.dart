@@ -2541,6 +2541,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stageS1SearchDriver => 'Search Driver by Name or Phone';
 
   @override
+  String get stageS1Helper => 'Helper (Khalassi) — optional';
+
+  @override
+  String get stageS1HelperIsDriver => 'The helper can\'t be the trip\'s driver';
+
+  @override
+  String get stageS1NoHelper => 'No helper added';
+
+  @override
+  String get stageS1RemoveHelper => 'Remove helper';
+
+  @override
+  String get stageS1SearchHelper => 'Search Helper by Name or Phone';
+
+  @override
   String get stageS1SecDriver => 'Driver Details';
 
   @override
@@ -4024,6 +4039,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rrQuickAddStatusApproved => 'Approved';
+
+  @override
+  String get rrQuickAddStatusExpired => 'Expired';
 
   @override
   String get rrQuickAddStatusRejected => 'Rejected';
@@ -7222,4 +7240,86 @@ class AppLocalizationsEn extends AppLocalizations {
   String rrModelRange(String min, String max) {
     return 'Enter between $min and $max';
   }
+
+  @override
+  String get bookingAmountRange =>
+      'Booking amount must be between ₹999 and ₹99,999,999 (up to 5 decimals), as in RR web.';
+
+  @override
+  String get bookingDateOptional => 'Booking date and time';
+
+  @override
+  String get bookingDateNow => 'Now';
+
+  @override
+  String get bookingDateHint =>
+      'Leave as Now, or pick an earlier date (not before the trip\'s date).';
+
+  @override
+  String get createTripBackDate => 'Trip date and time';
+
+  @override
+  String get createTripBackDateHint =>
+      'Leave as Now, or pick an earlier date for a trip that already happened.';
+
+  @override
+  String get bookingMenuSettings => 'Booking settings';
+
+  @override
+  String get bookingMenuEditProvider => 'Edit vehicle provider';
+
+  @override
+  String get bookingSettingsTitle => 'Booking settings';
+
+  @override
+  String get bookingSettingsBonus => 'Allow bonus';
+
+  @override
+  String get bookingSettingsPodDate => 'POD expected payment date';
+
+  @override
+  String get bookingSettingsPick => 'Pick date and time';
+
+  @override
+  String get bookingSettingsSaved => 'Booking settings saved in RR';
+
+  @override
+  String get editProviderTitle => 'Edit vehicle provider';
+
+  @override
+  String editProviderIntro(String trip) {
+    return 'Change the vehicle provider, truck, booking date or amount of RR trip $trip. The driver stays.';
+  }
+
+  @override
+  String get editProviderCompany => 'Company';
+
+  @override
+  String get editProviderPerson => 'Person';
+
+  @override
+  String get editProviderCompanyLabel => 'Vehicle owner company';
+
+  @override
+  String get editProviderUserLabel => 'Vehicle provider (phone number)';
+
+  @override
+  String get editProviderOneRequired =>
+      'Either a vehicle provider person or a vehicle owner company is required.';
+
+  @override
+  String get editProviderVehicle => 'Vehicle number (RC)';
+
+  @override
+  String get editProviderDate => 'Booking date and time';
+
+  @override
+  String get editProviderAmountRule =>
+      'Enter the booking amount (0 or more, up to 5 decimals).';
+
+  @override
+  String get editProviderCsrNote => 'RR saves this only for a CSR login.';
+
+  @override
+  String get editProviderSaved => 'Vehicle provider updated in RR';
 }

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:fleet_management/presentation/widgets/rr_booking_actions.dart'
+    show bookingAmountFormatter, validBookingAmount, pickDateTime, fmtDateTime;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:fleet_management/providers/trip_provider.dart' show tripProvider, pendingRrTripNumberProvider, pendingCreatedTripIdProvider;
@@ -137,6 +139,8 @@ class _CreateTripScreenState extends ConsumerState<CreateTripScreen>
   int?    _numberOfWheels;
   final _expectedFreightCtrl  = TextEditingController();
   final _bookingAmountCtrl    = TextEditingController();
+  // RR's trip-level back date (RR web's "Date of parcel creation", not in the future); null = now (user 2026-12-01)
+  DateTime? _tripBackDate;
 
   // ── Vehicle provider (transporter) multi-step picker ─────────────────────
   final _vpPhoneCtrl              = TextEditingController();
@@ -978,10 +982,10 @@ class _CreateTripScreenState extends ConsumerState<CreateTripScreen>
   bool _validateAll() {
     if (!_validateStep0()) return false;
     if (!_validateStep1()) return false;
-    final ba = double.tryParse(_bookingAmountCtrl.text.trim());
-    if (ba == null || ba <= 0) {
+    // RR web's booking amount: 999 - 99,999,999, up to 5 decimals (user 2026-12-01)
+    if (!validBookingAmount(_bookingAmountCtrl.text)) {
       _failField(2, _keyBookingAmount, 'bookingAmount',
-          l10n.createTripValBookingAmount);
+          _bookingAmountCtrl.text.trim().isEmpty ? l10n.createTripValBookingAmount : l10n.bookingAmountRange);
       return false;
     }
     return true;
@@ -1088,6 +1092,7 @@ class _CreateTripScreenState extends ConsumerState<CreateTripScreen>
     if (ef != null) body['expected_freight'] = ef;
     final ba = double.tryParse(_bookingAmountCtrl.text.trim());
     if (ba != null) body['booking_amount'] = ba;
+    if (_tripBackDate != null) body['rr_back_entry_date'] = _tripBackDate!.toUtc().toIso8601String();
     // Vehicle provider picker
     if (!_vpOwnerIsPerson) {
       body['transporter_rr_company_id'] = _vpSelectedCompanyId;
@@ -2394,9 +2399,29 @@ class _CreateTripScreenState extends ConsumerState<CreateTripScreen>
               hasError: _fieldErr['bookingAmount'] == true,
               controller: _bookingAmountCtrl,
               hint: l10n.createTripBookingHint,
-              inputType: TextInputType.number,
+              inputType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [bookingAmountFormatter],
             ),
             _inlineErr('bookingAmount'),
+            const SizedBox(height: 20),
+
+            _FieldLabel(label: l10n.createTripBackDate),
+            const SizedBox(height: 6),
+            Row(children: [
+              Expanded(child: OutlinedButton.icon(
+                icon: const Icon(Icons.event, size: 18),
+                label: Text(_tripBackDate == null ? l10n.bookingDateNow : fmtDateTime(_tripBackDate!)),
+                onPressed: () async {
+                  final d = await pickDateTime(context, initial: _tripBackDate, last: DateTime.now());
+                  if (d != null && mounted) setState(() => _tripBackDate = d);
+                },
+              )),
+              if (_tripBackDate != null)
+                IconButton(icon: const Icon(Icons.close), tooltip: l10n.bookingDateNow,
+                    onPressed: () => setState(() => _tripBackDate = null)),
+            ]),
+            const SizedBox(height: 4),
+            Text(l10n.createTripBackDateHint, style: _inter(size: 12, color: _secondary)),
 
             ], // end step 2 content
             )), // end step 2 Expanded+ListView
@@ -2660,12 +2685,14 @@ class _TextInput extends StatelessWidget {
   final String hint;
   final TextInputType inputType;
   final bool hasError;
+  final List<TextInputFormatter>? inputFormatters;
 
   const _TextInput({
     required this.controller,
     required this.hint,
     this.inputType = TextInputType.text,
     this.hasError = false,
+    this.inputFormatters,
   });
 
   @override
@@ -2682,6 +2709,7 @@ class _TextInput extends StatelessWidget {
       child: TextField(
         controller: controller,
         keyboardType: inputType,
+        inputFormatters: inputFormatters,
         style: _inter(size: 13, color: _onSurface),
         decoration: InputDecoration(
           hintText: hint,

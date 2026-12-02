@@ -4682,6 +4682,36 @@ abstract class AppLocalizations {
   /// **'Search Driver by Name or Phone'**
   String get stageS1SearchDriver;
 
+  /// No description provided for @stageS1Helper.
+  ///
+  /// In en, this message translates to:
+  /// **'Helper (Khalassi) — optional'**
+  String get stageS1Helper;
+
+  /// No description provided for @stageS1HelperIsDriver.
+  ///
+  /// In en, this message translates to:
+  /// **'The helper can\'t be the trip\'s driver'**
+  String get stageS1HelperIsDriver;
+
+  /// No description provided for @stageS1NoHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'No helper added'**
+  String get stageS1NoHelper;
+
+  /// No description provided for @stageS1RemoveHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove helper'**
+  String get stageS1RemoveHelper;
+
+  /// No description provided for @stageS1SearchHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Search Helper by Name or Phone'**
+  String get stageS1SearchHelper;
+
   /// No description provided for @stageS1SecDriver.
   ///
   /// In en, this message translates to:
@@ -7333,6 +7363,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Approved'**
   String get rrQuickAddStatusApproved;
+
+  /// No description provided for @rrQuickAddStatusExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get rrQuickAddStatusExpired;
 
   /// No description provided for @rrQuickAddStatusRejected.
   ///
@@ -13027,6 +13063,156 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter between {min} and {max}'**
   String rrModelRange(String min, String max);
+
+  /// No description provided for @bookingAmountRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Booking amount must be between ₹999 and ₹99,999,999 (up to 5 decimals), as in RR web.'**
+  String get bookingAmountRange;
+
+  /// No description provided for @bookingDateOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'Booking date and time'**
+  String get bookingDateOptional;
+
+  /// No description provided for @bookingDateNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Now'**
+  String get bookingDateNow;
+
+  /// No description provided for @bookingDateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave as Now, or pick an earlier date (not before the trip\'s date).'**
+  String get bookingDateHint;
+
+  /// No description provided for @createTripBackDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Trip date and time'**
+  String get createTripBackDate;
+
+  /// No description provided for @createTripBackDateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave as Now, or pick an earlier date for a trip that already happened.'**
+  String get createTripBackDateHint;
+
+  /// No description provided for @bookingMenuSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Booking settings'**
+  String get bookingMenuSettings;
+
+  /// No description provided for @bookingMenuEditProvider.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit vehicle provider'**
+  String get bookingMenuEditProvider;
+
+  /// No description provided for @bookingSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Booking settings'**
+  String get bookingSettingsTitle;
+
+  /// No description provided for @bookingSettingsBonus.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow bonus'**
+  String get bookingSettingsBonus;
+
+  /// No description provided for @bookingSettingsPodDate.
+  ///
+  /// In en, this message translates to:
+  /// **'POD expected payment date'**
+  String get bookingSettingsPodDate;
+
+  /// No description provided for @bookingSettingsPick.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick date and time'**
+  String get bookingSettingsPick;
+
+  /// No description provided for @bookingSettingsSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Booking settings saved in RR'**
+  String get bookingSettingsSaved;
+
+  /// No description provided for @editProviderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit vehicle provider'**
+  String get editProviderTitle;
+
+  /// No description provided for @editProviderIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Change the vehicle provider, truck, booking date or amount of RR trip {trip}. The driver stays.'**
+  String editProviderIntro(String trip);
+
+  /// No description provided for @editProviderCompany.
+  ///
+  /// In en, this message translates to:
+  /// **'Company'**
+  String get editProviderCompany;
+
+  /// No description provided for @editProviderPerson.
+  ///
+  /// In en, this message translates to:
+  /// **'Person'**
+  String get editProviderPerson;
+
+  /// No description provided for @editProviderCompanyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle owner company'**
+  String get editProviderCompanyLabel;
+
+  /// No description provided for @editProviderUserLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle provider (phone number)'**
+  String get editProviderUserLabel;
+
+  /// No description provided for @editProviderOneRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Either a vehicle provider person or a vehicle owner company is required.'**
+  String get editProviderOneRequired;
+
+  /// No description provided for @editProviderVehicle.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle number (RC)'**
+  String get editProviderVehicle;
+
+  /// No description provided for @editProviderDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Booking date and time'**
+  String get editProviderDate;
+
+  /// No description provided for @editProviderAmountRule.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the booking amount (0 or more, up to 5 decimals).'**
+  String get editProviderAmountRule;
+
+  /// No description provided for @editProviderCsrNote.
+  ///
+  /// In en, this message translates to:
+  /// **'RR saves this only for a CSR login.'**
+  String get editProviderCsrNote;
+
+  /// No description provided for @editProviderSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle provider updated in RR'**
+  String get editProviderSaved;
 }
 
 class _AppLocalizationsDelegate

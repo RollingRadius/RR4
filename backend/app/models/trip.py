@@ -90,6 +90,10 @@ class Trip(Base):
     # Stage 1 — Truck Detail Registration
     s1_driver_name          = Column(String(100), nullable=True)
     s1_driver_phone         = Column(String(20),  nullable=True)
+    # The truck's Helper (khalassi), an RR user; optional, no papers - RR's trips.crew "Helper" (migration 117)
+    s1_helper_rr_user_id    = Column(String(24),  nullable=True)
+    s1_helper_name          = Column(String(100), nullable=True)
+    s1_helper_phone         = Column(String(20),  nullable=True)
     s1_driving_license      = Column(String(50),  nullable=True)
     s1_aadhaar              = Column(String(20),  nullable=True)
     # Document upload URL paths (stored after file upload)
@@ -215,6 +219,9 @@ class Trip(Base):
     # The truck owner when he is a person with no company (RR's vehicle_owner_user_id; migration 115). Then
     # transporter_rr_company_id is empty and RR books with participant_user_id, as RR web does.
     transporter_rr_user_id = Column(String(24), nullable=True)
+    # + New Trip on an earlier date: RR's trip-level back date (create_trip back_entry_date; migration 116). Empty = the
+    # trip's creation time.
+    rr_back_entry_date = Column(TIMESTAMP(timezone=True), nullable=True)
 
     # ── Consignee (Load Receiver) ─────────────────────────────────────────────────
     # Exactly one is set: org-type consignee OR individual user-type consignee
@@ -307,7 +314,7 @@ class Trip(Base):
     axle_type        = Column(String(20),    nullable=True)   # Single | Double | Triple | Multiple
     number_of_wheels = Column(Integer,       nullable=True)   # 4|6|8|10|12|14|16|18|22
     expected_freight = Column(Numeric(12,2), nullable=True)
-    booking_amount   = Column(Numeric(12,2), nullable=True)  # LP offline bid price sent to vehicle provider via create_trip
+    booking_amount   = Column(Numeric(15,5), nullable=True)  # LP offline bid price sent to vehicle provider via create_trip (5 decimals as RR web, migration 116)
 
     # RR trip cross-reference
     rr_trip_id     = Column(String(24), nullable=True)   # RR MongoDB trip _id
@@ -404,9 +411,13 @@ class Trip(Base):
             "driver_tracking_stopped_by": str(self.driver_tracking_stopped_by) if self.driver_tracking_stopped_by else None,
             "transporter_user_id": str(self.transporter_user_id) if self.transporter_user_id else None,
             "transporter_rr_user_id": self.transporter_rr_user_id,
+            "rr_back_entry_date": self.rr_back_entry_date.isoformat() if self.rr_back_entry_date else None,
             # Stage 1
             "s1_driver_name": self.s1_driver_name,
             "s1_driver_phone": self.s1_driver_phone,
+            "s1_helper_rr_user_id": self.s1_helper_rr_user_id,
+            "s1_helper_name": self.s1_helper_name,
+            "s1_helper_phone": self.s1_helper_phone,
             "s1_driving_license": self.s1_driving_license,
             "s1_aadhaar": self.s1_aadhaar,
             "s1_driving_license_url": self.s1_driving_license_url,

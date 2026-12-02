@@ -12,6 +12,8 @@ files copied from the disk and links repointed by scripts are never recorded as 
 The list lives in the trip's existing JSON column trips.rr_synced_doc_urls under CHANGED_KEY (no migration)."""
 
 CHANGED_KEY = "_changed"
+# + New Trip's parcel fields RR's create_trip has no input for could not be sent yet; the next Sync sends them.
+PARCEL_PENDING_KEY = "_parcel_pending"
 
 # The columns each stage's sync sends to RR.
 STAGE_COLUMNS = {
@@ -19,7 +21,8 @@ STAGE_COLUMNS = {
         "s1_driving_license", "s1_aadhaar",
         "s1_rc", "s1_rc_back", "s1_rc_number", "s1_pollution", "s1_puc_number", "s1_fitness", "s1_fitness_number",
         "s1_permit", "s1_permit_number", "s1_insurance", "s1_insurance_number",
-        "s1_pan", "s1_pan_number", "s1_tax_declaration", "s1_tax_declaration_expiry", "s1_cancelled_cheque"),
+        "s1_pan", "s1_pan_number", "s1_tax_declaration", "s1_tax_declaration_expiry", "s1_cancelled_cheque",
+        "s1_helper_rr_user_id"),
     2: ("s2_loading_slip_url",),
     3: ("s3_eway_bill_number", "s3_eway_bill_url", "s3_eway_bill_issue_date", "s3_eway_bill_expiry_date",
         "s3_loaded_truck_weight_kg", "s3_loaded_truck_weight_unit", "s3_loaded_weight_slip_url", "s3_material_doc_urls",
@@ -46,6 +49,17 @@ def record_changes(trip, before: dict) -> list[str]:
     return changed
 
 
+def parcel_pending(trip) -> bool:
+    return bool((getattr(trip, "rr_synced_doc_urls", None) or {}).get(PARCEL_PENDING_KEY))
+
+
+def set_parcel_pending(trip, pending: bool) -> None:
+    marks = {k: v for k, v in (trip.rr_synced_doc_urls or {}).items() if k != PARCEL_PENDING_KEY}
+    if pending:
+        marks[PARCEL_PENDING_KEY] = True
+    trip.rr_synced_doc_urls = marks
+
+
 def changed_columns(trip) -> set:
     return set((getattr(trip, "rr_synced_doc_urls", None) or {}).get(CHANGED_KEY) or [])
 
@@ -66,7 +80,7 @@ def clear(trip, columns) -> None:
     trip.rr_synced_doc_urls = marks
 
 
-# ── Stage 1 is sent in parts (driver / truck / insurance / owner papers / cheque) ─────────────────────────────────────
+# ── Stage 1 is sent in parts (driver / truck / insurance / owner papers / cheque / helper) ─────────────────────────────────────
 # One failed part (e.g. the cheque: the owner has no bank account in RR) used to keep the WHOLE stage "never synced":
 # every Stage 1 mark stayed, RR web's later changes to papers RR had accepted were never pulled, and the next sync sent
 # our older values back over them (fc11, 2026-11-25). Each part RR accepted is now recorded and its marks cleared; a
@@ -79,6 +93,7 @@ S1_PARTS = {
     "insurance": ("s1_insurance", "s1_insurance_number"),
     "owner": ("s1_pan", "s1_pan_number", "s1_tax_declaration", "s1_tax_declaration_expiry"),
     "cheque": ("s1_cancelled_cheque",),
+    "helper": ("s1_helper_rr_user_id",),
 }
 S1_PARTS_OK_KEY = "_s1_parts_ok"
 assert set(c for cols in S1_PARTS.values() for c in cols) == set(STAGE_COLUMNS[1])

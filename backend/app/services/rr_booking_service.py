@@ -12,6 +12,7 @@ records (lesson of F10: owner papers went to the driver's record).
 """
 import json
 import logging
+from datetime import datetime, timezone
 
 import httpx
 import jwt
@@ -28,6 +29,28 @@ REBOOKED = "rebooked"
 BOOKING_REASON_MAX = 500          # RR web's Cancel Booking box (maxlength 500)
 TRIP_REASON_MAX = 1000            # our database only
 WEIGHT_RECORDED_MSG = "The truck is loaded (weight recorded), so this booking can't be cancelled."
+# RR web's booking amount (manage-bidding offlineBidAmount, test + prod): required, 999 - 99,999,999, up to 5 decimals
+# (user 2026-12-01: follow RR web). RR's server takes any number.
+BOOKING_AMOUNT_MIN, BOOKING_AMOUNT_MAX = 999, 99_999_999
+BOOKING_AMOUNT_MSG = "The booking amount must be between 999 and 99,999,999 (up to 5 decimals), as in RR web."
+RR_DATETIME = "%Y-%m-%dT%H:%M:%S"        # RR's datetime format (Eve DATE_FORMAT, bidding.py datetime_format)
+
+
+def check_booking_amount(value):
+    """RR web's booking amount rule; returns the value or raises ValueError (pydantic shows the message)."""
+    if value is None:
+        return value
+    v = float(value)
+    if not (BOOKING_AMOUNT_MIN <= v <= BOOKING_AMOUNT_MAX) or round(v, 5) != v:
+        raise ValueError(BOOKING_AMOUNT_MSG)
+    return v
+
+
+def rr_datetime(dt) -> str:
+    """A datetime as RR stores it: UTC digits, no offset."""
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(timezone.utc)
+    return dt.strftime(RR_DATETIME)
 # RR keeps ONE offer per truck owner (company, or person with no company) on a trip and refuses that owner's trucks
 # after a cancel; re-awarding the old offer books on its deleted purchase order (md/RR_SAME_TRUCK_REBOOK_BUG.md).
 # So after a cancel only ANOTHER owner's truck can be booked on the trip (user, 2026-11-27).
@@ -51,6 +74,7 @@ STAGE1_RR_FILE_ID_COLUMNS = (
 STAGE1_NUMBER_COLUMNS = (
     "s1_driver_name", "s1_driver_phone", "s1_driving_license", "s1_aadhaar", "s1_rc_number", "s1_puc_number",
     "s1_fitness_number", "s1_permit_number", "s1_insurance_number", "s1_pan_number", "s1_tax_declaration_expiry",
+    "s1_helper_rr_user_id", "s1_helper_name", "s1_helper_phone",
 )
 # Stage 2 / 3 values that belong to the booked truck (user decision: the loading slip, e-way bill and invoice stay).
 TRUCK_STAGE_COLUMNS = (
@@ -284,15 +308,76 @@ async def cancel_booking_in_rr(client, token, rr_trip_id: str, reason: str) -> t
     return resp.status_code == 200, rr_message(resp)
 
 
+TRUCK_UNREADABLE_MSG = "Could not read the truck's crew from RR - nothing was changed"
+
+
+KEEP_HELPER = object()         # the truck's Helper stays as RR has him
+
+
+async def crew_with_truck_helper(client, token, rr_vehicle_id: str, rr_driver_id: str,
+                                 helper=KEEP_HELPER) -> list[dict] | None:
+    """The crew for RR's add_vehicle_crew as RR web's crew dialog sends it (driver-documents.component.ts
+    getCrewPayload, test = prod 3.6): the chosen Driver + the truck's existing Helper kept as RR has it. add_vehicle_crew
+    REPLACES the truck's (and the booked trip's) crew, so sending the Driver alone dropped the Helper (found 2026-12-01).
+    RR web's form holds one Helper - the last one in the truck's crew. `helper`: an RR user id = this Helper, None = no
+    Helper (RR web's emptied field), left out = keep the truck's. A person who was already in that seat keeps RR's
+    assigned_at. None when the truck can't be read."""
+    now = datetime.now(timezone.utc).strftime(RR_DATETIME)
+    r = await client.get(f"{settings.RR_API_BASE}/vehicles/{rr_vehicle_id}", headers=_hdr(token),
+                         params={"projection": json.dumps({"crew": 1})})
+    if r.status_code != 200:
+        return None
+    seats = {}                                            # position -> (worker id, assigned_at); the last one counts
+    for c in r.json().get("crew") or []:
+        w = c.get("worker")
+        w = w.get("_id") if isinstance(w, dict) else w
+        if w:
+            seats[c.get("position") or "Driver"] = (str(w), c.get("assigned_at"))
+
+    def row(worker, position):
+        old_worker, at = seats.get(position, (None, None))
+        return {"worker": worker, "position": position, "assigned_at": (at if old_worker == worker else None) or now}
+
+    if helper is KEEP_HELPER:
+        helper = seats.get("Helper", (None, None))[0]
+    crew = [row(str(rr_driver_id), "Driver")]
+    if helper and str(helper) != str(rr_driver_id):
+        crew.append(row(str(helper), "Helper"))
+    return crew
+
+
+def crew_helper(crew) -> str | None:
+    """The Helper's RR user id in an RR crew list (the last one, as RR web's crew dialog), or None."""
+    found = [c["worker"] for c in crew or [] if c.get("position") == "Helper" and c.get("worker")]
+    if not found:
+        return None
+    return str(found[-1].get("_id") if isinstance(found[-1], dict) else found[-1])
+
+
+async def save_helper_in_rr(client, token, *, rr_trip_id: str, rr_vehicle_id: str, rr_driver_id: str,
+                            rr_helper_id: str | None) -> tuple[bool, str | None]:
+    """RR web's crew dialog save (add_vehicle_crew): the trip's Driver + this Helper (None = no Helper) on the truck and
+    the booked trip. (accepted, why not)."""
+    crew = await crew_with_truck_helper(client, token, rr_vehicle_id, rr_driver_id, rr_helper_id)
+    if crew is None:
+        return False, TRUCK_UNREADABLE_MSG
+    r = await client.post(f"{settings.RR_API_BASE}/add_vehicle_crew", headers=_hdr(token, True),
+                          json={"vehicle_id": rr_vehicle_id, "trip_id": rr_trip_id, "crew": crew})
+    return (True, None) if r.status_code == 200 else (False, rr_message(r))
+
+
 async def book_truck_in_rr(client, token, *, rr_trip_id: str, rr_vehicle_id: str, owner_rr_company_id: str | None,
                            rr_driver_id: str, booking_amount: float,
-                           owner_rr_user_id: str | None = None) -> tuple[bool, str, str | None]:
+                           owner_rr_user_id: str | None = None,
+                           booking_back_date=None) -> tuple[bool, str, str | None]:
     """RR web's booking order (tracked 2026-11-20). Returns (booked, message, potential_vehicle_id). The owner is a
     company (participant_company_id) or a person with no company (participant_user_id), as RR web books them."""
-    from datetime import datetime, timezone
     base = settings.RR_API_BASE
     participant = ({"participant_company_id": owner_rr_company_id} if owner_rr_company_id
                    else {"participant_user_id": owner_rr_user_id})
+    crew = await crew_with_truck_helper(client, token, rr_vehicle_id, rr_driver_id)   # read first: nothing sent yet
+    if crew is None:
+        return False, TRUCK_UNREADABLE_MSG, None
     r = await client.post(f"{base}/v2/save_potential_vehicle_to_be_hired", headers=_hdr(token, True),
                           json={"vehicle_id": rr_vehicle_id, "trip_id": rr_trip_id, **participant})
     pv = r.json().get("potential_vehicle_id") if r.status_code == 200 else None
@@ -305,10 +390,13 @@ async def book_truck_in_rr(client, token, *, rr_trip_id: str, rr_vehicle_id: str
     steps = (
         ("Saving the booking amount", "submit_offline_bid_by_trip_owner", {"potential_vehicle_id": pv, "amount": booking_amount}),
         ("Awarding the truck", "award_bidding", {"potential_vehicle_id": pv}),
-        ("Adding the driver to the truck", "add_vehicle_crew", {"potential_vehicle_id": pv, "crew": [{
-            "worker": rr_driver_id, "position": "Driver",
-            "assigned_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")}]}),
-        ("Booking the truck", "award_vehicle", {"trip_id": rr_trip_id, "potential_vehicle_id": pv}),
+        # the Driver + the truck's Helper (RR replaces the whole crew - a Driver alone dropped the Helper)
+        ("Adding the driver to the truck", "add_vehicle_crew", {"potential_vehicle_id": pv, "crew": crew}),
+        # RR web's Confirm Booking dialog: an optional earlier "Booking Date And Time" (booking_back_date; RR refuses a
+        # date before the trip's creation or in the future) - user 2026-12-01
+        ("Booking the truck", "award_vehicle", {"trip_id": rr_trip_id, "potential_vehicle_id": pv,
+                                                **({"booking_back_date": rr_datetime(booking_back_date)}
+                                                   if booking_back_date else {})}),
     )
     for label, path, body in steps:
         r = await client.post(f"{base}/{path}", headers=_hdr(token, True), json=body)

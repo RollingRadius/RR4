@@ -7,7 +7,7 @@ import re
 import random
 import string
 from typing import Optional, List, Union
-from datetime import date, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 
 import json
@@ -15,7 +15,7 @@ import uuid as _uuid_module
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query, UploadFile, File, Form
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
@@ -30,6 +30,7 @@ from app.models.driver import Driver
 from app.models.tracking import DriverLocation
 from app.services import fcm_service, rr_change_marks
 from app.services.gap_trail_service import TrailPing, build_trail_gaps, gaps_tracked_elsewhere
+from app.services.rr_booking_service import check_booking_amount
 from app.services.stage1_document_service import refresh_stage1_numbers, save_stage1_document
 from app.services.trip_document_service import save_loading_slip, save_trip_document, save_trip_document_list
 from app.services.upload_storage import describe_upload, write_disk_copy
@@ -192,8 +193,25 @@ class TripCreate(BaseModel):
     transporter_phone:         Optional[str] = None
     # LP offline bid / offer price for vehicle provider (used as booking_amount in RR create_trip)
     booking_amount: Optional[float] = None
+    # + New Trip on an earlier date: RR's trip-level back date (RR web's "Date of parcel creation", max = now;
+    # create_trip back_entry_date). Empty = now. User 2026-12-01.
+    rr_back_entry_date: Optional[datetime] = None
     # If provided, immediately sync to RR (POST /trips + POST /parcels)
     rr_token: Optional[str] = None
+
+    @field_validator("booking_amount")
+    @classmethod
+    def _booking_amount_as_rr_web(cls, v):
+        return check_booking_amount(v)
+
+    @field_validator("rr_back_entry_date")
+    @classmethod
+    def _back_date_not_in_future(cls, v):
+        if v is not None:
+            now = datetime.now(timezone.utc)
+            if (v if v.tzinfo else v.replace(tzinfo=timezone.utc)) > now:
+                raise ValueError("The trip date can't be in the future, as in RR web.")
+        return v
 
 
 class TripUpdate(BaseModel):
@@ -533,6 +551,7 @@ async def create_trip(
         number_of_wheels=body.number_of_wheels,
         expected_freight=body.expected_freight,
         booking_amount=body.booking_amount,
+        rr_back_entry_date=body.rr_back_entry_date,
         transporter_rr_company_id=body.transporter_rr_company_id or None,
         # a company wins; the person is kept only for a truck owner with no company
         transporter_rr_user_id=None if body.transporter_rr_company_id else (body.transporter_rr_user_id or None),
@@ -999,6 +1018,16 @@ def _check_identity_numbers(trip: "Trip", driving_license: Optional[str], aadhaa
         raise HTTPException(status_code=422, detail="Aadhaar number must be 12 digits and cannot start with 0 or 1")
 
 
+def _check_helper(trip: "Trip", rr_user_id: Optional[str]) -> None:
+    """The Helper is a person in RR, and not the trip's driver."""
+    if not rr_user_id:
+        return
+    if not re.fullmatch(r"[0-9a-f]{24}", rr_user_id):
+        raise HTTPException(status_code=422, detail="Pick the helper from the search results")
+    if rr_user_id == trip.rr_driver_id:
+        raise HTTPException(status_code=422, detail="The helper can't be the trip's driver")
+
+
 def _check_owner_doc_fields(pan_number: Optional[str], tax_expiry: Optional[str], *, new_pan: bool, new_tax: bool):
     """(PAN number in RR's format, tax declaration valid-till date) from the Stage 1 form, or 422.
     A new PAN photo needs its number and a new tax declaration its valid-till date (RR web needs both)."""
@@ -1050,6 +1079,12 @@ async def submit_stage1(
     # (YYYY-MM-DD, needed with a new tax declaration) - RR web keeps both on the booking owner
     pan_number:              Optional[str] = Form(None),
     tax_declaration_expiry:  Optional[str] = Form(None),
+    # The truck's Helper (khalassi), an RR user. helper_changed says the form carries him (an empty id = removed);
+    # left out = unchanged (an empty form value can't be told from a missing one).
+    helper_changed:          bool          = Form(False),
+    helper_rr_user_id:       Optional[str] = Form(None),
+    helper_name:             Optional[str] = Form(None),
+    helper_phone:            Optional[str] = Form(None),
     current_user: User = Depends(get_current_user),
 ):
     """Stage 1 — Truck Detail Registration. Accepts multipart/form-data."""
@@ -1073,6 +1108,8 @@ async def submit_stage1(
         trip = _get_fleet_trip(trip_id, user_org, db)
         _refuse_stage_save(trip)
         _check_identity_numbers(trip, driving_license, aadhaar)
+        if helper_changed:
+            _check_helper(trip, helper_rr_user_id)
 
         # Stage lock: first worker to submit owns this stage; owners can always re-edit
         if trip.s1_submitted_by is not None and role_key == 'logistic_partner_worker':
@@ -1136,6 +1173,10 @@ async def submit_stage1(
         if insurance_number: trip.s1_insurance_number = insurance_number
         if pan_number:       trip.s1_pan_number       = pan_number
         if tax_expiry:       trip.s1_tax_declaration_expiry = tax_expiry
+        if helper_changed:
+            trip.s1_helper_rr_user_id = helper_rr_user_id or None
+            trip.s1_helper_name  = ((helper_name or "").strip()[:100] or None) if helper_rr_user_id else None
+            trip.s1_helper_phone = ((helper_phone or "").strip()[:20] or None) if helper_rr_user_id else None
 
         if new_dl           is not None: trip.s1_driving_license_url      = new_dl
         if new_dl_back      is not None: trip.s1_driving_license_back_url = new_dl_back

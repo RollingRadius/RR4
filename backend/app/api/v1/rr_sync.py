@@ -9,14 +9,15 @@ import logging
 import re
 import unicodedata
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Literal
 
 import httpx
 import mimetypes
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Query, Response, UploadFile, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -25,6 +26,7 @@ from app.dependencies import get_current_user
 from app.models import UserOrganization
 from app.models.company import Organization
 from app.models.trip import Trip
+from app.models.trip_booking_event import PROVIDER_EDITED
 from app.models.role import Role
 from app.models.user import User
 from app.services.rr_org_token_service import get_org_rr_token
@@ -35,7 +37,8 @@ from app.services.rr_sync_service import (RR_DEFAULT_VEHICLE_PROVIDER, _json_hea
                                           pull_owner_documents)
 from app.services.driver_link_service import link_driver_to_trip
 from app.services.stage1_document_service import clear_driver_documents
-from app.services import rr_follow_service, rr_pull_service
+from app.services import rr_booking_service as bs
+from app.services import rr_change_marks, rr_follow_service, rr_parcel_details, rr_pull_service
 from app.utils.phone import normalize_phone
 
 logger = logging.getLogger(__name__)
@@ -600,6 +603,8 @@ async def retry_stage_sync(
 
     if trip.status == "cancelled":                       # cancelled on RR web just now (the follow above)
         raise HTTPException(status_code=423, detail=TRIP_CANCELLED_NO_SYNC)
+    if rr_change_marks.parcel_pending(trip):             # + New Trip could not send them (RR was down)
+        await _send_new_trip_parcel_fields(trip, await get_org_rr_token(user_org.organization, db), db)
     if trip.booking_status == "booking_cancelled":
         raise HTTPException(status_code=423, detail="The truck booking was cancelled - book another truck first")
 
@@ -1658,6 +1663,19 @@ def get_sync_ready(
     }
 
 
+def _not_in_future(v, message: str):
+    """pydantic helper: a datetime that is not later than now (naive = UTC)."""
+    if v is not None:
+        if (v if v.tzinfo else v.replace(tzinfo=timezone.utc)) > datetime.now(timezone.utc):
+            raise ValueError(message)
+    return v
+
+
+def _rr_utc_str(dt) -> str:
+    """A datetime as RR stores it (UTC digits, RR's "%Y-%m-%dT%H:%M:%S")."""
+    return bs.rr_datetime(dt)
+
+
 # ── Complete Trip (calls POST /create_trip on RR) ────────────────────────────
 
 _RR_DEFAULT_VEHICLE_PROVIDER = RR_DEFAULT_VEHICLE_PROVIDER  # Rolling Radius LP company (one source: rr_sync_service)
@@ -1866,7 +1884,8 @@ async def _do_create_trip_in_rr(trip, rr_token: str, db, *, user=None, role_key:
         "unloading_amount":           0,
         "advance_amount":             0,
         "diesel_charges":             0,
-        "back_entry_date":            trip.created_at.strftime("%Y-%m-%dT%H:%M:%S"),
+        # RR's trip-level back date: the date the user picked on + New Trip (user 2026-12-01), else the creation time
+        "back_entry_date":            _rr_utc_str(trip.rr_back_entry_date or trip.created_at),
         "force_create":               True,
         "data_entry":                 True,
         "consignor_address_1":        trip.pickup_address_line1 or None,
@@ -1945,7 +1964,10 @@ async def _do_create_trip_in_rr(trip, rr_token: str, db, *, user=None, role_key:
     trip.rr_sync_status = "trip_created"
     trip.rr_sync_error  = None
     trip.rr_synced_at   = _dt.utcnow()
+    # waiting until sent below: a background look at the new trip must not take RR's values over them meanwhile
+    rr_change_marks.set_parcel_pending(trip, bool(_new_trip_parcel_updates(trip)))
     db.commit()
+    await _send_new_trip_parcel_fields(trip, rr_token, db)
 
     # Best-effort local driver link (phone match) — never blocks trip-creation
     # success. Covers both the first-attempt path and the Stage-0 retry path
@@ -2206,6 +2228,53 @@ def _build_rr_parcel_patch(updates: dict, parcel: dict) -> dict:
     return patch
 
 
+def _new_trip_parcel_updates(trip) -> dict:
+    """The filled + New Trip fields that RR's create_trip has no input for (only RR web's own parcel save takes them)."""
+    updates = {key: getattr(trip, key) for key in (
+        "parcel_description", "part_load", "depot_code", "pickup_address_line2", "pickup_no_entry_zone",
+        "unload_address_line2", "unload_no_entry_zone", "consignor_name", "consignor_gstin", "consignee_name",
+        "consignee_gstin") if getattr(trip, key)}
+    if updates.get("depot_code"):
+        updates["depot_code"] = updates["depot_code"].upper()          # as the edit pencil
+    for key in ("consignor_gstin", "consignee_gstin"):
+        if len(updates.get(key) or "") > 15:                           # RR's limit; it would refuse all the others too
+            del updates[key]
+    return updates
+
+
+async def _send_new_trip_parcel_fields(trip, token: str, db) -> None:
+    """Right after create_trip: put those fields on the new RR parcel, as the edit pencil does. The trip already exists
+    in RR, so this never raises: what could not be sent stays marked and goes with the next Sync."""
+    updates = _new_trip_parcel_updates(trip)
+    sent = not updates
+    if updates and trip.rr_parcel_id and token:
+        try:
+            async with httpx.AsyncClient(verify=settings.RR_SSL_VERIFY, timeout=30) as client:
+                parcel = await _rr_get_json(client, f"parcels/{trip.rr_parcel_id}", token)
+                patch = {k: v for k, v in _build_rr_parcel_patch(updates, parcel).items() if parcel.get(k) != v}
+                sent = not patch
+                if patch:
+                    resp = await client.patch(
+                        f"{settings.RR_API_BASE}/parcels/{trip.rr_parcel_id}",
+                        json=patch,
+                        headers={**_json_header(token), "If-Match": parcel.get("_etag", "")},
+                    )
+                    sent = resp.status_code in (200, 201)
+                    if sent:
+                        trip.rr_parcel_etag = resp.json().get("_etag") or trip.rr_parcel_etag
+                    else:
+                        logger.warning(f"[Create Trip] {trip.trip_number}: RR did not take {sorted(patch)} "
+                                       f"({resp.status_code}): {_rr_error_text(resp)}")
+        except Exception as exc:
+            sent = False
+            logger.warning(f"[Create Trip] {trip.trip_number}: parcel fields not sent yet: {getattr(exc, 'detail', exc)}")
+    if sent == rr_change_marks.parcel_pending(trip):                   # the mark has to change
+        rr_change_marks.set_parcel_pending(trip, not sent)
+    if sent and updates:
+        rr_parcel_details.mark_sent(trip, updates)
+    db.commit()
+
+
 async def _rr_get_json(client: httpx.AsyncClient, path: str, token: str) -> dict:
     try:
         resp = await client.get(
@@ -2380,6 +2449,7 @@ async def edit_trip(
             trip.weight = f"{updates['weight_value']:.3f}".rstrip("0").rstrip(".") + f" {updates['weight_unit']}"
         if rr_etag:
             trip.rr_parcel_etag = rr_etag
+            rr_parcel_details.mark_sent(trip, updates)
         db.commit()
         logger.info(f"[Edit Trip] {trip.trip_number} by user {current_user.id}: {sorted(updates)}")
     except HTTPException:
@@ -2454,23 +2524,21 @@ async def reassign_driver(
     if not token:
         raise HTTPException(status_code=409, detail="RR login required — ask LP or RR Ops to sign in to RR")
 
-    payload = {
-        "crew": [{
-            "worker": body.driver_rr_id,
-            "position": "Driver",
-            "assigned_at": datetime.utcnow().isoformat(),
-        }],
-        "vehicle_id": trip.rr_vehicle_id,
-        "trip_id": trip.rr_trip_id,
-    }
-
     try:
         async with httpx.AsyncClient(verify=settings.RR_SSL_VERIFY, timeout=20) as client:
+            # RR web's crew dialog: the new Driver + the truck's existing Helper (add_vehicle_crew replaces the whole
+            # crew - sending the Driver alone dropped the Helper from the truck and the trip; found 2026-12-01)
+            crew = await bs.crew_with_truck_helper(client, token, trip.rr_vehicle_id, body.driver_rr_id)
+            if crew is None:
+                raise HTTPException(status_code=502, detail=bs.TRUCK_UNREADABLE_MSG)
+            payload = {"crew": crew, "vehicle_id": trip.rr_vehicle_id, "trip_id": trip.rr_trip_id}
             resp = await client.post(
                 f"{settings.RR_API_BASE}/add_vehicle_crew",
                 json=payload,
                 headers=_json_header(token),
             )
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Could not reach RR server: {exc}")
 
@@ -2544,8 +2612,21 @@ class RrRebookRequest(BaseModel):
     # ...or the owner person with no company (RR web's participant_user_id), user 2026-11-24
     transporter_rr_user_id: str | None = Field(None, min_length=24, max_length=24)
     rr_driver_id: str = Field(..., min_length=24, max_length=24)
-    booking_amount: float = Field(..., gt=0, le=999999999)
+    booking_amount: float                 # RR web's rule: 999 - 99,999,999, up to 5 decimals (user 2026-12-01)
+    # RR web's Confirm Booking "Booking Date And Time": optional earlier date (not in the future; RR also refuses one
+    # before the trip's creation)
+    booking_back_date: datetime | None = None
     move_from_open_trip: bool = False
+
+    @field_validator("booking_amount")
+    @classmethod
+    def _amount_as_rr_web(cls, v):
+        return bs.check_booking_amount(v)
+
+    @field_validator("booking_back_date")
+    @classmethod
+    def _back_date_not_in_future(cls, v):
+        return _not_in_future(v, "The booking date can't be in the future, as in RR web.")
 
 
 class RrCancelTripRequest(BaseModel):
@@ -2717,7 +2798,8 @@ async def rebook_truck(trip_id: str, body: RrRebookRequest, db: Session = Depend
             ok, msg, _pv = await bs.book_truck_in_rr(
                 client, token, rr_trip_id=trip.rr_trip_id, rr_vehicle_id=body.rr_vehicle_id,
                 owner_rr_company_id=body.transporter_rr_company_id, owner_rr_user_id=body.transporter_rr_user_id,
-                rr_driver_id=body.rr_driver_id, booking_amount=body.booking_amount)
+                rr_driver_id=body.rr_driver_id, booking_amount=body.booking_amount,
+                booking_back_date=body.booking_back_date)
             if not ok:
                 if msg == bs.PROVIDER_CANCELLED_MSG:
                     raise HTTPException(status_code=423, detail=msg)
@@ -2734,7 +2816,7 @@ async def rebook_truck(trip_id: str, body: RrRebookRequest, db: Session = Depend
         trip, REBOOKED, None, current_user, rr_booking_id=booking_id, new_rr_vehicle_id=body.rr_vehicle_id,
         new_vehicle_number=body.vehicle_number, new_rr_driver_id=body.rr_driver_id,
         new_owner_rr_company_id=body.transporter_rr_company_id, new_owner_rr_user_id=body.transporter_rr_user_id,
-        booking_amount=body.booking_amount))
+        booking_amount=body.booking_amount, booking_date=body.booking_back_date))
     db.commit()
     # Same follow-ups as trip creation: GPS link to the new driver, and the NEW booking owner's papers from RR
     # (pull_owner_documents collects only when RR's booking owner == the trip's owner company).
@@ -2747,6 +2829,190 @@ async def rebook_truck(trip_id: str, body: RrRebookRequest, db: Session = Depend
     await _pull_from_rr(trip, token, db)   # the new driver's / truck's / owner's papers from RR at once
     db.refresh(trip)
     await _notify_booking_change(trip, "Truck booked", f"Trip {trip.trip_number}: another truck was booked.")
+    return {"success": True, "trip": trip.to_dict()}
+
+
+# ── Booking settings + Edit vehicle provider (RR web's CSR controls after booking; user 2026-12-01) ──────────────
+# RR web (vehicles.component, trip-booking-settings, edit-vehicle-provider; test = prod release-3.18.3.6) shows both
+# only after a booking and not on a cancelled trip; md/RR_VEHICLE_OWNERSHIP_AND_HIRE.md section 13a. LP and RR-ops.
+
+class RrBookingSettingsRequest(BaseModel):
+    # RR web's "allow bonus" switch - COMMENTED OUT, not in our app for now (user 2026-12-01). While it is off,
+    # allow_bonus_calculation is never sent, so RR keeps its own value (md/RR_VEHICLE_OWNERSHIP_AND_HIRE.md 13b).
+    # allow_bonus_calculation: bool
+    # RR web's "Pod Expected Payment Date" (estimated_delivery_date; date + time, not before the booked date)
+    estimated_delivery_date: datetime | None = None
+
+
+class RrEditProviderRequest(BaseModel):
+    # RR web's Edit Vehicle Provider: a person OR a company (one of them)
+    vehicle_provider_user_id: str | None = Field(None, min_length=24, max_length=24)
+    vehicle_provider_company_id: str | None = Field(None, min_length=24, max_length=24)
+    rr_vehicle_id: str | None = Field(None, min_length=24, max_length=24)     # empty = the truck stays
+    vehicle_number: str | None = Field(None, max_length=30)
+    booking_date: datetime                                                     # required (RR web)
+    booking_amount: float = Field(..., ge=0, le=999999999)                     # required, min 0 (RR web's edit dialog)
+
+    @field_validator("booking_amount")
+    @classmethod
+    def _five_decimals(cls, v):
+        if round(v, 5) != v:
+            raise ValueError("The booking amount can have up to 5 decimals, as in RR web.")
+        return v
+
+
+def _rr_naive_utc(value):
+    """RR's naive UTC datetime string (or None) -> an aware UTC datetime."""
+    if not value:
+        return None
+    try:
+        d = datetime.fromisoformat(str(value).replace("Z", "").split(".")[0])
+    except ValueError:
+        try:
+            return parsedate_to_datetime(str(value)).astimezone(timezone.utc)
+        except Exception:
+            return None
+    return d.replace(tzinfo=timezone.utc) if d.tzinfo is None else d.astimezone(timezone.utc)
+
+
+async def _booked_trip(trip_id: str, current_user: User, db: Session):
+    """(user_org, trip, token) of a trip with a live booking, as RR web enables these controls."""
+    user_org, trip, token = await _booking_action_trip(trip_id, current_user, db)
+    if trip.status == "cancelled":
+        raise HTTPException(status_code=423, detail="The trip has been Cancelled, so updating the information is no longer possible.")
+    if trip.booking_status == bs.BOOKING_CANCELLED:
+        raise HTTPException(status_code=423, detail="First confirm booking.")
+    return user_org, trip, token
+
+
+async def _rr_booked_offer_doc(client, token: str, rr_trip_id: str) -> dict:
+    """The trip's Booked offer in RR (full record with _etag), or a 423 / 502."""
+    r = await client.get(f"{settings.RR_API_BASE}/potential_vehicles", headers={"Authorization": f"Bearer {token}"},
+                         params={"where": json.dumps({"trip_id": rr_trip_id, "vehicle_status": "Booked", "_deleted": False}),
+                                 "max_results": 1})
+    if r.status_code != 200:
+        raise HTTPException(status_code=502, detail="Could not read the booking from RR - nothing was changed")
+    items = r.json().get("_items") or []
+    if not items:
+        raise HTTPException(status_code=423, detail="First confirm booking.")
+    return items[0]
+
+
+@router.get("/booking-settings/{trip_id}", summary="RR web's booking settings of the booked truck")
+async def get_booking_settings(trip_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    _, trip, token = await _booked_trip(trip_id, current_user, db)
+    try:
+        async with httpx.AsyncClient(verify=settings.RR_SSL_VERIFY, timeout=20) as client:
+            offer = await _rr_booked_offer_doc(client, token, trip.rr_trip_id)
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Could not reach RR server ({exc})")
+    booked = _rr_naive_utc((offer.get("flags") or {}).get("booked"))
+    eta = _rr_naive_utc(offer.get("estimated_delivery_date"))
+    return {
+        # "allow bonus" COMMENTED OUT for now (user 2026-12-01). RR web shows the switch OFF when RR has no value
+        # (`?? false`) although RR's payout counts a missing value as ON - gap marked in section 13b.
+        # "allow_bonus_calculation": bool(offer.get("allow_bonus_calculation") or False),
+        "estimated_delivery_date": eta.isoformat() if eta else None,
+        "booked_at": booked.isoformat() if booked else None,
+    }
+
+
+@router.patch("/booking-settings/{trip_id}", summary="Save RR web's booking settings of the booked truck")
+async def save_booking_settings(trip_id: str, body: RrBookingSettingsRequest, db: Session = Depends(get_db),
+                                current_user: User = Depends(get_current_user)):
+    _, trip, token = await _booked_trip(trip_id, current_user, db)
+    try:
+        async with httpx.AsyncClient(verify=settings.RR_SSL_VERIFY, timeout=20) as client:
+            offer = await _rr_booked_offer_doc(client, token, trip.rr_trip_id)
+            booked = _rr_naive_utc((offer.get("flags") or {}).get("booked"))
+            eta = body.estimated_delivery_date
+            if eta is not None:
+                eta = eta if eta.tzinfo else eta.replace(tzinfo=timezone.utc)
+                if booked and eta < booked:
+                    raise HTTPException(status_code=422, detail="The POD expected payment date can't be before the booking date.")
+            r = await client.patch(
+                f"{settings.RR_API_BASE}/potential_vehicles/{offer['_id']}",
+                headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json",
+                         "If-Match": offer.get("_etag", "")},
+                json={  # "allow_bonus_calculation": body.allow_bonus_calculation,   # COMMENTED OUT for now
+                      "estimated_delivery_date": bs.rr_datetime(eta) if eta else None})
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Could not reach RR server - nothing was changed ({exc})")
+    if r.status_code not in (200, 201):
+        raise _rr_refusal(r, "the booking settings")
+    return {"success": True}
+
+
+@router.get("/booked-vehicle/{trip_id}", summary="RR web's Edit Vehicle Provider: the booked provider, truck, date, amount")
+async def get_booked_vehicle(trip_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    _, trip, token = await _booked_trip(trip_id, current_user, db)
+    try:
+        async with httpx.AsyncClient(verify=settings.RR_SSL_VERIFY, timeout=20) as client:
+            r = await client.get(f"{settings.RR_API_BASE}/get_edit_booked_vehicle_details",
+                                 headers={"Authorization": f"Bearer {token}"}, params={"trip_id": trip.rr_trip_id})
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Could not reach RR server ({exc})")
+    if r.status_code != 200:
+        raise _rr_refusal(r, "the booking")
+    d = r.json()
+    user, company, vehicle = d.get("vehicle_owner_user") or {}, d.get("vehicle_owner_company") or {}, d.get("vehicle_id") or {}
+    rc = next((i.get("number") for i in vehicle.get("identities") or [] if i.get("id_name") == "Registration Certificate"), None)
+    booked = _rr_naive_utc(d.get("booking_date"))
+    return {
+        "trip_number": d.get("trip_number"),
+        "provider_company": {"rr_company_id": company.get("_id"), "name": company.get("name")} if company.get("_id") else None,
+        "provider_user": {"user_id": user.get("_id"), "name": user.get("name"),
+                          "phone": (user.get("phone") or {}).get("number")} if user.get("_id") else None,
+        "vehicle": {"rr_vehicle_id": vehicle.get("_id"), "vehicle_number": rc} if vehicle.get("_id") else None,
+        "booking_date": booked.isoformat() if booked else None,
+        "booking_amount": d.get("booking_amount"),
+    }
+
+
+@router.post("/edit-vehicle-provider/{trip_id}", summary="RR web's Edit Vehicle Provider (RR lets only a CSR login save)")
+async def edit_vehicle_provider(trip_id: str, body: RrEditProviderRequest, db: Session = Depends(get_db),
+                                current_user: User = Depends(get_current_user)):
+    """RR's get_edit_booked_vehicle_details POST: provider (person or company), truck, booking date and amount of the
+    booked truck - RR rewrites its trip, offer, purchase order and booking entries; the driver stays. RR decides
+    ("Unauthorised Access." for a non-CSR login) and its message is passed on. Our trip follows after RR saved it."""
+    if bool(body.vehicle_provider_user_id) == bool(body.vehicle_provider_company_id):
+        raise HTTPException(status_code=422, detail="Either Vehicle Provider User or Vehicle Owner Company is required.")
+    _, trip, token = await _booked_trip(trip_id, current_user, db)
+    payload = {"trip_id": trip.rr_trip_id, "booking_amount": body.booking_amount,
+               "booking_date": bs.rr_datetime(body.booking_date)}
+    if body.vehicle_provider_user_id:
+        payload["vehicle_provider_user_id"] = body.vehicle_provider_user_id
+    else:
+        payload["vehicle_provider_company_id"] = body.vehicle_provider_company_id
+    if body.rr_vehicle_id:
+        payload["vehicle_id"] = body.rr_vehicle_id
+    try:
+        async with httpx.AsyncClient(verify=settings.RR_SSL_VERIFY, timeout=30) as client:
+            r = await client.post(f"{settings.RR_API_BASE}/get_edit_booked_vehicle_details", json=payload,
+                                  headers=_json_header(token))
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Could not reach RR server - nothing was changed ({exc})")
+    if r.status_code not in (200, 201):
+        raise _rr_refusal(r, "the vehicle provider change")
+
+    old = dict(old_rr_vehicle_id=trip.rr_vehicle_id, old_vehicle_number=trip.vehicle_number,
+               old_owner_rr_company_id=trip.transporter_rr_company_id, old_owner_rr_user_id=trip.transporter_rr_user_id)
+    trip.transporter_rr_company_id = body.vehicle_provider_company_id
+    trip.transporter_rr_user_id = body.vehicle_provider_user_id
+    if body.rr_vehicle_id:
+        trip.rr_vehicle_id = body.rr_vehicle_id
+        if body.vehicle_number:
+            trip.vehicle_number = body.vehicle_number.strip().upper()
+    trip.booking_amount = body.booking_amount
+    db.add(_booking_event(
+        trip, PROVIDER_EDITED, None, current_user, **old, new_rr_vehicle_id=trip.rr_vehicle_id,
+        new_vehicle_number=trip.vehicle_number, new_owner_rr_company_id=trip.transporter_rr_company_id,
+        new_owner_rr_user_id=trip.transporter_rr_user_id, booking_amount=body.booking_amount,
+        booking_date=body.booking_date))
+    db.commit()
+    db.refresh(trip)
+    await _notify_booking_change(trip, "Vehicle provider changed",
+                                 f"Trip {trip.trip_number}: the vehicle provider / booking was edited.")
     return {"success": True, "trip": trip.to_dict()}
 
 
@@ -3603,7 +3869,9 @@ async def create_vehicle_hire_request(
     return {"market_vehicle_id": str(data.get("_id") or ""), "status": "Requested"}
 
 
-HIRE_STATUSES = ("Requested", "Approved", "Rejected", "Terminated")
+# RR web's Market Vehicles filter (matdatatable.component.ts, test + prod): "Expired" is in RR's enum and offered by RR
+# web, but RR never sets it - the list is empty, as on RR web (kept as RR web, user 2026-12-01; gap R12).
+HIRE_STATUSES = ("Requested", "Approved", "Expired", "Rejected", "Terminated")
 
 
 def _party_label(party: dict | None, missing: str) -> str:
@@ -3826,40 +4094,12 @@ class RrReviewHireRequest(BaseModel):
     approved_end_date: str | None = None
 
 
-HIRE_BOOKED_MSG = "This truck is booked on RR trip {trip} for this hirer - cancel that booking first, then terminate the hire."
-
-
-async def _hirer_booking_of(client, token: str, market_vehicle_id: str):
-    """The RR trip number where the hired truck is Booked for its hirer, '' when it is not, False when RR can't be
-    read. Same match as RR's terminate check (the Booked offer's owner = the hire's third party)."""
-    hdr = {"Authorization": f"Bearer {token}"}
-    r = await client.get(f"{settings.RR_API_BASE}/market_vehicles/{market_vehicle_id}", headers=hdr)
-    if r.status_code != 200:
-        return False
-    mv = r.json()
-    hirer_company, hirer_user = mv.get("third_party_company_id"), mv.get("third_party_user_id")
-    r = await client.get(f"{settings.RR_API_BASE}/potential_vehicles", headers=hdr, params={
-        "where": json.dumps({"vehicle": str(mv.get("vehicle_id")), "vehicle_status": "Booked"}),
-        "projection": json.dumps({"trip_id": 1, "vehicle_owner_company_id": 1, "vehicle_owner_user_id": 1}),
-        "max_results": 20})
-    if r.status_code != 200:
-        return False
-    for offer in r.json().get("_items", []):
-        mine = (hirer_company and str(offer.get("vehicle_owner_company_id")) == str(hirer_company)) or \
-               (hirer_user and str(offer.get("vehicle_owner_user_id")) == str(hirer_user))
-        if mine:
-            t = await client.get(f"{settings.RR_API_BASE}/trips/{offer.get('trip_id')}", headers=hdr,
-                                 params={"projection": json.dumps({"trip_number": 1})})
-            return (t.json().get("trip_number") if t.status_code == 200 else None) or str(offer.get("trip_id"))
-    return ""
-
-
 class RrTerminateHireRequest(BaseModel):
     rr_token: str | None = None
     termination_date: str
 
 
-@router.post("/vehicle-hire-requests/{market_vehicle_id}/terminate", summary="Terminate an approved vehicle hire")
+@router.post("/vehicle-hire-requests/{market_vehicle_id}/terminate", summary="Terminate a vehicle hire (RR decides)")
 async def terminate_vehicle_hire_request(
     market_vehicle_id: str,
     body: RrTerminateHireRequest,
@@ -3881,14 +4121,9 @@ async def terminate_vehicle_hire_request(
         raise HTTPException(status_code=409, detail="RR login required — ask LP or RR Ops to sign in to RR")
     payload = {"market_vehicle_id": market_vehicle_id, "termination_date": _to_rr_datetime_str(body.termination_date)}
     async with httpx.AsyncClient(verify=settings.RR_SSL_VERIFY, timeout=15) as client:
-        # RR refuses only when the hirer's booking is past Vehicle Booking; at Vehicle Booking it ends the hire and
-        # leaves the trip booked on that truck. We refuse while the truck is booked for this hirer on any trip
-        # (user 2026-11-28; md/RR_VEHICLE_OWNERSHIP_AND_HIRE.md section 8). Nothing is sent to RR then.
-        booked_trip = await _hirer_booking_of(client, token, market_vehicle_id)
-        if booked_trip is False:
-            raise HTTPException(status_code=502, detail="Could not read the hire from RR - nothing was changed")
-        if booked_trip:
-            raise HTTPException(status_code=423, detail=HIRE_BOOKED_MSG.format(trip=booked_trip))
+        # RR decides every terminate, as RR web (user 2026-12-01: follow RR fully). RR refuses while the hirer's
+        # booking is past Vehicle Booking; at Vehicle Booking it ends the hire and leaves the trip booked - both kept as
+        # RR does (gaps marked in md/RR_VEHICLE_OWNERSHIP_AND_HIRE.md section 12, R6 / R8).
         resp = await client.post(f"{settings.RR_API_BASE}/terminate_market_vehicle_request", json=payload,
                                  headers=_json_header(token))
     if resp.status_code not in (200, 201):
