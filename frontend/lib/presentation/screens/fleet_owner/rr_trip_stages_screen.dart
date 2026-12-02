@@ -261,7 +261,8 @@ class _RrTripStagesScreenState extends ConsumerState<RrTripStagesScreen> {
   /// No-op: claim blocking is disabled — nothing to release.
   Future<void> _releaseStage(int visualStage) async {}
 
-  /// Trigger a full RR sync for this trip (all available stages).
+  /// THE sync of this screen: the top-right icon and the button / prompt after the last stage all call this one
+  /// (user, 2026-12-02). Sends every stage done.
   /// Only prompts an RR login if the org genuinely has no valid session.
   Future<void> _triggerRrSync() async {
     if (_syncing) return;
@@ -317,29 +318,48 @@ class _RrTripStagesScreenState extends ConsumerState<RrTripStagesScreen> {
       // rr_s*_sync_status='pending_trip_creation' means "blocked, no RR
       // trip yet" — NOT "in progress", so it can't be used as a completion
       // signal). Instead, fingerprint the sync-status fields on each fetch
-      // and stop once two consecutive fetches agree — i.e. nothing is
+      // and stop once two consecutive fetches agree while the server says no
+      // sync of this trip is running (rrSyncing) — i.e. nothing is
       // changing anymore. A fixed ceiling is only a safety net in case RR
       // is genuinely slow/unreachable, not the primary way this ends.
       String? lastSignature;
-      for (var i = 0; i < 15 && mounted; i++) {
-        await Future.delayed(const Duration(seconds: 2));
+      var settled = false;
+      for (var i = 0; i < 60 && mounted; i++) {
+        await Future.delayed(const Duration(seconds: 1));
         if (!mounted) break;
         final fetched = await _fetchFreshTrip();
         if (!mounted) break;
         // A failed fetch must NOT count as "nothing changed" — that would
         // falsely look stable and end the poll early. Just retry next tick.
         if (!fetched) continue;
+        if (_trip.rrSyncing) {
+          lastSignature = null;
+          continue;
+        }
         final signature = '${_trip.rrSyncStatus}|${_trip.rrS1SyncStatus}|${_trip.rrS2SyncStatus}|'
             '${_trip.rrS3SyncStatus}|${_trip.rrS4SyncStatus}|${_trip.rrS5SyncStatus}';
-        if (signature == lastSignature) break;
+        if (signature == lastSignature) {
+          settled = true;
+          break;
+        }
         lastSignature = signature;
       }
       if (!mounted) return;
+      // What really happened, for both buttons: still running, a stage RR did not take (with the reason), or complete.
+      final l10n = AppLocalizations.of(context);
+      final failed = _trip.rrFailedStages.where((f) => stagesSent.contains(f.$1));
+      final (text, color) = !settled
+          ? (l10n.stageRrSyncingEllipsis, _secondary)
+          : failed.isNotEmpty
+              ? (l10n.stageRrSyncFailed(failed
+                  .map((f) => l10n.tripDetailStageLine(f.$1, f.$2 ?? l10n.stageRrSyncFailedShort))
+                  .join('\n')), _error)
+              : (l10n.stageRrSyncComplete, _success);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(AppLocalizations.of(context).stageRrSyncComplete, style: _inter(size: 13, color: Colors.white)),
-          backgroundColor: _success,
-          duration: const Duration(seconds: 3),
+          content: Text(text, style: _inter(size: 13, color: Colors.white)),
+          backgroundColor: color,
+          duration: Duration(seconds: settled && failed.isEmpty ? 3 : 6),
         ),
       );
     } catch (e) {
@@ -693,6 +713,8 @@ class _RrTripStagesScreenState extends ConsumerState<RrTripStagesScreen> {
                     ? _Stage4CompleteView(
                         trip: _trip,
                         onDone: () => Navigator.of(context).pop(),
+                        onSync: _triggerRrSync,
+                        syncing: _syncing,
                         readOnly: _readOnly,
                       )
                     : _stage4Done
@@ -7779,8 +7801,17 @@ class _Stage5FormState extends ConsumerState<_Stage5Form> {
 class _Stage4CompleteView extends ConsumerStatefulWidget {
   final TripModel trip;
   final VoidCallback onDone;
+  /// The screen's one sync (the same as the top-right icon) and whether it is running.
+  final Future<void> Function() onSync;
+  final bool syncing;
   final bool readOnly;
-  const _Stage4CompleteView({required this.trip, required this.onDone, this.readOnly = false});
+  const _Stage4CompleteView({
+    required this.trip,
+    required this.onDone,
+    required this.onSync,
+    required this.syncing,
+    this.readOnly = false,
+  });
 
   @override
   ConsumerState<_Stage4CompleteView> createState() => _Stage4CompleteViewState();
@@ -7792,8 +7823,6 @@ class _Stage4CompleteViewState extends ConsumerState<_Stage4CompleteView> {
   bool _notifyingLP = false;
   bool _notifiedLP  = false;
 
-  bool _syncingToRr = false;
-  String? _rrSyncPromptError;
   bool _disposed = false;
 
   @override
@@ -7807,7 +7836,15 @@ class _Stage4CompleteViewState extends ConsumerState<_Stage4CompleteView> {
     return user?.roleKey == 'logistic_partner' || user?.isLpRrOperations == true;
   }
 
-  bool get _alreadySyncedToRr => widget.trip.rrSyncStatus == 'pod_synced';
+  bool get _alreadySyncedToRr => widget.trip.rrSyncStatus == 'pod_synced' && !widget.trip.rrUnsent;
+
+  /// Ask to sync: not synced yet, or a stage was changed and saved since. Not again for what RR already refused (a
+  /// failed stage, e.g. the cheque of an owner with no bank account in RR) - the buttons still send it.
+  bool get _askToSync {
+    final t = widget.trip;
+    if (t.rrSyncStatus != 'pod_synced') return true;
+    return t.rrUnsent && t.rrFailedStages.isEmpty;
+  }
 
   @override
   void initState() {
@@ -7815,11 +7852,18 @@ class _Stage4CompleteViewState extends ConsumerState<_Stage4CompleteView> {
     // Stages are no longer auto-synced as they're submitted — this is the
     // single sync trigger point, so proactively prompt LP/RR-ops the moment
     // all 5 stages are done, instead of relying on the easy-to-miss AppBar icon.
-    if (widget.trip.rrTripId != null && !_alreadySyncedToRr && _canManageRr && !widget.readOnly) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _showSyncPrompt();
-      });
-    }
+    _maybeAskToSync();
+  }
+
+  bool _asking = false;
+
+  void _maybeAskToSync() {
+    if (_asking || widget.syncing || widget.trip.rrTripId == null || !_askToSync || !_canManageRr || widget.readOnly) return;
+    _asking = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (mounted) await _showSyncPrompt();
+      _asking = false;
+    });
   }
 
   @override
@@ -7828,8 +7872,14 @@ class _Stage4CompleteViewState extends ConsumerState<_Stage4CompleteView> {
     // Only react to a live transition into pod_synced (e.g. a background
     // auto-sync completing while this screen is open) — never on first build,
     // so reopening an already-synced/Records trip never auto-closes on you.
-    if (oldWidget.trip.rrSyncStatus != 'pod_synced' && widget.trip.rrSyncStatus == 'pod_synced') {
+    // A changed earlier stage of a synced trip: its unsent change is gone.
+    // Not when a stage failed: the message says why and the screen stays.
+    if (widget.trip.rrSyncStatus == 'pod_synced' &&
+        widget.trip.rrFailedStages.isEmpty &&
+        (oldWidget.trip.rrSyncStatus != 'pod_synced' || (oldWidget.trip.rrUnsent && !widget.trip.rrUnsent))) {
       _autoCloseOnSync();
+    } else if (!oldWidget.trip.rrUnsent && widget.trip.rrUnsent) {
+      _maybeAskToSync();   // an earlier stage was just changed and saved: its fresh copy arrives after this view opened
     }
   }
 
@@ -7849,34 +7899,6 @@ class _Stage4CompleteViewState extends ConsumerState<_Stage4CompleteView> {
         if (mounted && !_disposed) widget.onDone();
       });
     });
-  }
-
-  // sync/retry only queues a BackgroundTask — the response returns before the
-  // sync actually runs. Poll — checking the real completion signal
-  // (rrSyncStatus == 'pod_synced') after each fetch, not just a fixed number
-  // of attempts — so the caller's "Syncing…" state lasts exactly as long as
-  // the real background sync does. 15 * 2s = 30s is only a safety-net
-  // ceiling for a genuinely slow/unreachable RR, not the normal exit path —
-  // real syncs settle within the first couple of fetches per production
-  // timing. Fetching feeds tripProvider → this screen's
-  // ref.listen/didUpdateWidget, which does the actual auto-close.
-  Future<void> _pollForSyncCompletion() async {
-    for (var i = 0; i < 15 && mounted && !_disposed; i++) {
-      await Future.delayed(const Duration(seconds: 2));
-      if (!mounted || _disposed) return;
-      try {
-        final dio = ref.read(dioProvider);
-        final resp = await dio.get('/api/trips/${widget.trip.id}');
-        final fresh = TripModel.fromJson(resp.data as Map<String, dynamic>);
-        ref.read(tripProvider.notifier).patchTrip(fresh);
-        if (fresh.rrSyncStatus == 'pod_synced') return;
-      } catch (_) {
-        // Widget may have been deactivated (e.g. popped by _autoCloseOnSync)
-        // between the mounted check above and this call — mounted alone
-        // doesn't guard against that race, so just stop polling.
-        return;
-      }
-    }
   }
 
   Future<void> _showSyncPrompt() async {
@@ -7905,35 +7927,7 @@ class _Stage4CompleteViewState extends ConsumerState<_Stage4CompleteView> {
         ],
       ),
     );
-    if (doSync == true) await _syncToRr();
-  }
-
-  Future<void> _syncToRr() async {
-    if (_syncingToRr) return;
-    setState(() { _syncingToRr = true; _rrSyncPromptError = null; });
-    try {
-      final dio = ref.read(dioProvider);
-      // sync/retry only queues a BackgroundTask and returns immediately — the
-      // actual sync (and rrSyncStatus flipping to pod_synced) happens after
-      // this response, so don't treat a 200 here as "done". Keep the button
-      // in its "Syncing…" state through the poll for the real completion
-      // signal instead of reverting right after the request is accepted —
-      // that's what invited repeated taps before. The user can still freely
-      // work elsewhere on screen meanwhile; this only holds this one button.
-      // If it completes for real, didUpdateWidget's rrSyncStatus comparison
-      // fires _autoCloseOnSync and this whole screen navigates away anyway.
-      await runRrAction(context, ref, () => dio.post('/api/rr/sync/retry/${widget.trip.id}', data: {}));
-      if (!mounted) return;
-      await _pollForSyncCompletion();
-      if (!mounted || _disposed) return;
-      setState(() { _syncingToRr = false; });
-    } catch (e) {
-      if (!mounted) return;
-      final msg = e is DioException
-          ? _dioErrorDetail(e, AppLocalizations.of(context).stageRrSyncFailedShort)
-          : e.toString();
-      setState(() { _syncingToRr = false; _rrSyncPromptError = msg; });
-    }
+    if (doSync == true && mounted) await widget.onSync();
   }
 
   Future<void> _notify() async {
@@ -8159,16 +8153,16 @@ class _Stage4CompleteViewState extends ConsumerState<_Stage4CompleteView> {
             SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
-                onPressed: (_syncingToRr || _alreadySyncedToRr) ? null : _syncToRr,
-                icon: _syncingToRr
+                onPressed: widget.syncing ? null : widget.onSync,
+                icon: widget.syncing
                     ? const SizedBox(width: 18, height: 18,
                         child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                     : Icon(_alreadySyncedToRr ? Icons.check_circle_rounded : Icons.cloud_upload_rounded,
                         size: 18),
-                label: Text(_alreadySyncedToRr
-                    ? l10n.stageRrSyncedToRrWeb
-                    : _syncingToRr
-                        ? l10n.stageRrSyncingEllipsis
+                label: Text(widget.syncing
+                    ? l10n.stageRrSyncingEllipsis
+                    : _alreadySyncedToRr
+                        ? l10n.stageRrSyncedToRrWeb
                         : l10n.stageRrSyncToRrWeb),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _alreadySyncedToRr ? _success.withValues(alpha: 0.7) : _StageTheme.rrWeb.primary,
@@ -8181,10 +8175,6 @@ class _Stage4CompleteViewState extends ConsumerState<_Stage4CompleteView> {
                 ),
               ),
             ),
-            if (_rrSyncPromptError != null) ...[
-              const SizedBox(height: 8),
-              Text(_rrSyncPromptError!, textAlign: TextAlign.center, style: _inter(size: 11.5, color: _error)),
-            ],
             const SizedBox(height: 12),
           ],
 

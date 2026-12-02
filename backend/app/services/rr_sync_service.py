@@ -2286,6 +2286,12 @@ async def sync_stage(trip_id: str, stage: int) -> None:
                 await _sync_stage4_fuel_slip(trip, client, token, db)
             elif stage == 5:
                 await _sync_stage5(trip, client, token, db)
+                # The last stage of a Sync: the trip's overall status is "POD synced" again when Stage 5 is in RR. A
+                # change of an earlier stage had put it back to "bilty synced" and, as Stage 5 had nothing new to send,
+                # it stayed there - the app waited for it and asked to sync a synced trip (fc11, user 2026-12-02).
+                if trip.rr_s5_sync_status == "synced" and trip.rr_sync_status != "pod_synced":
+                    trip.rr_sync_status = "pod_synced"
+                    db.commit()
         raw = getattr(trip, error_field)
         nice = friendly_sync_error(raw)
         if nice != raw:

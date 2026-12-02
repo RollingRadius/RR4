@@ -7,6 +7,7 @@ from sqlalchemy import Column, String, Text, Date, TIMESTAMP, Numeric, ForeignKe
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.sql import func
 from sqlalchemy.ext.hybrid import hybrid_property
+from datetime import datetime, timezone
 import uuid
 
 from app.database import Base
@@ -524,6 +525,10 @@ class Trip(Base):
             "rr_loading_slip_file_id": self.rr_loading_slip_file_id,
             "rr_loading_slip_url":     self.rr_loading_slip_url,
             "rr_sync_status":          self.rr_sync_status,
+            # a sync of this trip is running right now (the app's Sync button waits for it)
+            "rr_syncing": self.rr_sync_lock_until is not None and self.rr_sync_lock_until > datetime.now(timezone.utc),
+            # something saved here is not in RR yet (rr_change_marks: changed stage fields / + New Trip fields)
+            "rr_unsent": any((self.rr_synced_doc_urls or {}).get(k) for k in ("_changed", "_parcel_pending")),
             "rr_sync_error":  self.rr_sync_error,
             "rr_synced_at":   self.rr_synced_at.isoformat() if self.rr_synced_at else None,
             "moved_to_records_at": self.moved_to_records_at.isoformat() if self.moved_to_records_at else None,

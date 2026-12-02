@@ -194,6 +194,10 @@ class TripModel {
   final String? rrBookingId;
   final String? rrLoadingSlipUrl;
   final String? rrSyncStatus;
+  /// A sync of this trip is running on the server right now.
+  final bool rrSyncing;
+  /// Something saved here is not in RR yet.
+  final bool rrUnsent;
   final String? rrSyncError;
   final String? rrSyncedAt;
   final String? movedToRecordsAt;
@@ -382,6 +386,8 @@ class TripModel {
     this.rrBookingId,
     this.rrLoadingSlipUrl,
     this.rrSyncStatus,
+    this.rrSyncing = false,
+    this.rrUnsent = false,
     this.rrSyncError,
     this.rrSyncedAt,
     this.movedToRecordsAt,
@@ -410,6 +416,18 @@ class TripModel {
   // `status`, which only flips to 'completed' via the separate manual
   // complete-trip action.
   bool get isStage5Complete => s5CompletedAt != null;
+
+  /// Stages RR did not take at the last sync (failed, or no RR login) with the reason.
+  List<(int, String?)> get rrFailedStages => [
+        for (final (n, status, error) in [
+          (1, rrS1SyncStatus, rrS1SyncError),
+          (2, rrS2SyncStatus, rrS2SyncError),
+          (3, rrS3SyncStatus, rrS3SyncError),
+          (4, rrS4SyncStatus, rrS4SyncError),
+          (5, rrS5SyncStatus, rrS5SyncError),
+        ])
+          if (status == 'failed' || status == 'auth_required') (n, error),
+      ];
 
   factory TripModel.fromJson(Map<String, dynamic> json) {
     return TripModel(
@@ -569,6 +587,8 @@ class TripModel {
       rrBookingId:             json['rr_booking_id'] as String?,
       rrLoadingSlipUrl:        json['rr_loading_slip_url'] as String?,
       rrSyncStatus:            json['rr_sync_status'] as String?,
+      rrSyncing:               json['rr_syncing'] == true,
+      rrUnsent:                json['rr_unsent'] == true,
       rrSyncError:             json['rr_sync_error'] as String?,
       rrSyncedAt:              json['rr_synced_at'] as String?,
       movedToRecordsAt:        json['moved_to_records_at'] as String?,
