@@ -26,7 +26,7 @@ from app.models.company import Organization
 from app.models.load_requirement import LoadRequirement
 from app.models.trip import Trip
 from app.models.role import Role
-from app.services import fcm_service
+from app.services import fcm_service, rr_current_papers
 from app.config import settings  # noqa: F401  (only the commented-out RR sync call in fulfill uses it)
 
 router = APIRouter()
@@ -860,7 +860,7 @@ async def fulfill_load_requirement(
     return {
         "success": True,
         "message": "Load requirement accepted. Trip created successfully.",
-        "trip": trip.to_dict(),
+        "trip": rr_current_papers.trip_dict(db, trip),
         "load": _record_to_response(load, db),
     }
 

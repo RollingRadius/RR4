@@ -8,8 +8,7 @@ Run from the backend folder:
     python -m scripts.copy_uploads_to_db --wipe       empty the document tables and byte columns again
 
 Safe to re-run: rows that already exist are skipped. It never deletes or changes a
-file on the disk and never changes the trips table (older trips are repointed in a
-later, separate step). Refuses any database but the local dev one
+file on the disk and never changes the trips table (every trip keeps its own files). Refuses any database but the local dev one
 (localhost:5434, fleet_db_dev or fleet_db_prodcopy). Plan: md/TESTS_NEXT_STEPS_AND_OPEN_FINDINGS.md.
 """
 
@@ -31,11 +30,6 @@ from scripts.uploads_plan import build_plan, load_sources
 
 BATCH = 25
 DOCUMENT_TABLES = (DRIVER, VEHICLE, OWNER, TRIP)
-OWNER_COLUMN = {
-    "driver": "driver_id", "rr_driver": "rr_driver_id",
-    "vehicle": "vehicle_id", "rr_vehicle": "rr_vehicle_id",
-    "org": "organization_id", "rr_company": "rr_company_id",
-}
 # name -> (table, url column, SQL SET clause, columns the clause fills)
 OTHER_FILL = {
     "profile_pictures": ("users", "profile_picture_url",
@@ -76,11 +70,8 @@ def row_for(doc, path, users, user_ids_by_name):
         "uploaded_by": uploaded_by, "uploader_username": username, "uploaded_via": "backfill",
         "uploader_ref": ref, "uploaded_at": stamp,
     }
-    if doc.table == TRIP:
-        row.update(trip_id=doc.trip_id, doc_type=doc.doc_type, slot=doc.slot, stage=doc.stage)
-    else:
-        row.update({OWNER_COLUMN[doc.owner[0]]: doc.owner[1], "doc_type": doc.doc_type, "side": doc.side,
-                    "number": doc.number or None})
+    row.update(trip_id=doc.trip_id, doc_type=doc.doc_type, slot=doc.slot, stage=doc.stage,
+               number=doc.number or None, expiry_date=doc.expiry)
     return row
 
 
@@ -127,14 +118,15 @@ def verify(conn, plan, others, uploads_dir):
     expected = Counter(doc.table for doc in plan.docs)
     for table in DOCUMENT_TABLES:
         cur.execute(f"SELECT count(*), count(*) FILTER (WHERE sha256 <> encode(sha256(content), 'hex')), "
-                    f"count(*) FILTER (WHERE size_bytes <> octet_length(content)) FROM {table}")
+                    f"count(*) FILTER (WHERE size_bytes <> octet_length(content)) FROM {table} "
+                    f"WHERE url_path IS NOT NULL")   # rows with only a number: scripts/arrange_trip_papers.py
         total, bad_hash, bad_size = cur.fetchone()
         print(f"  {table:20} rows {total:5}  planned {expected[table]:5}  bad checksum {bad_hash}  bad size {bad_size}")
         if total != expected[table]:
             problems.append(f"{table}: {total} rows, plan says {expected[table]}")
         if bad_hash or bad_size:
             problems.append(f"{table}: stored bytes do not match their own checksum or size")
-        cur.execute(f"SELECT url_path, sha256 FROM {table}")
+        cur.execute(f"SELECT url_path, sha256 FROM {table} WHERE url_path IS NOT NULL")
         for url, sha in cur.fetchall():
             path = disk_path(uploads_dir, url)
             if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != sha:
@@ -164,9 +156,7 @@ def summarize(plan):
     print("Plan:")
     for table in DOCUMENT_TABLES:
         print(f"  {table:20} {rows[table]}")
-    print(f"  older copies not imported (stored once): {len(plan.older_copies)}")
-    print(f"  trip columns that would be repointed later: {len(plan.repoint)}")
-    print(f"  kept trip-only because the owner has several numbers: {plan.kept_trip_only_for_conflict}")
+    print(f"  the same file in two columns (one row): {plan.same_file_in_two_columns}")
 
 
 def main(argv=None):
@@ -184,8 +174,8 @@ def main(argv=None):
               "(localhost:5434, fleet_db_dev or fleet_db_prodcopy).", file=sys.stderr)
         return 2
 
-    trips, lookups, users, others = load_sources(args.url)
-    plan = build_plan(trips, lookups)
+    trips, users, others = load_sources(args.url)
+    plan = build_plan(trips)
 
     if args.wipe:
         conn = psycopg2.connect(args.url)

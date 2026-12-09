@@ -23,11 +23,11 @@ DEFAULT_URL = "postgresql://fleet_dev:fleet_dev_local@localhost:5434/fleet_db_de
 DEFAULT_UPLOADS_DIR = Path(__file__).resolve().parent.parent / "uploads"
 
 
-def analyze(trips, lookups, uploaded_urls, other_urls=None):
+def analyze(trips, uploaded_urls, other_urls=None):
     """Pure analysis. `uploaded_urls` is the set of URLs found on disk (None when no
     uploads folder was readable). Returns a JSON-friendly report."""
     other_urls = other_urls or {}
-    plan = build_plan(trips, lookups)
+    plan = build_plan(trips)
 
     columns, referenced = {}, {u for urls in other_urls.values() for u in urls}
     for col in UPLOAD_COLUMNS:
@@ -53,11 +53,7 @@ def analyze(trips, lookups, uploaded_urls, other_urls=None):
     return {
         "columns": columns,
         "rows_to_create": {t: rows[t] for t in (DRIVER, VEHICLE, OWNER, TRIP)},
-        "older_copies_not_imported": len(plan.older_copies),
-        "trip_columns_with_file_but_no_owner_key": plan.no_owner,
-        "kept_trip_only_because_of_conflict": plan.kept_trip_only_for_conflict,
         "same_file_in_two_columns": plan.same_file_in_two_columns,
-        "conflicts": plan.conflicts,
         "other_sources": other_sources,
         "orphan_files_on_disk": None if orphans is None else {"count": len(orphans), "examples": orphans[:10]},
         "trips_total": len(trips),
@@ -81,20 +77,7 @@ def render(report):
         out.append(f"  {name:32} {info['trips_with_file']:5}  -> {info['table']}/{info['doc_type']}{tail}")
     out += ["", "Rows the move would create:"]
     out += [f"  {table:20} {count}" for table, count in report["rows_to_create"].items()]
-    out.append(f"Older per-trip copies not imported (stored once): {report['older_copies_not_imported']}")
-    out.append(f"Kept as trip-only documents because the owner has several document numbers: "
-               f"{report['kept_trip_only_because_of_conflict']}")
     out.append(f"Same file found in two columns (one row only): {report['same_file_in_two_columns']}")
-    if report["trip_columns_with_file_but_no_owner_key"]:
-        out += ["", "Files with no owner key (kept as trip-only documents):"]
-        out += [f"  {k}: {v}" for k, v in report["trip_columns_with_file_but_no_owner_key"].items()]
-    c = report["conflicts"]
-    out += ["", f"Conflicts (not merged): {len(c['owner_with_several_numbers'])} owner(s) with "
-                f"several document numbers, {len(c['number_under_several_owners'])} number(s) under several owners"]
-    for item in c["owner_with_several_numbers"]:
-        out.append(f"  {item['owner']} {item['doc_type']}: {', '.join(item['numbers'])} ({item['trips']} trips)")
-    for item in c["number_under_several_owners"]:
-        out.append(f"  {item['doc_type']} {item['number']} under {', '.join(item['owners'])}")
     out += ["", "Other upload sources (not in the trip columns):"]
     for name, info in report["other_sources"].items():
         missing = info["missing_on_disk"]
@@ -120,9 +103,9 @@ def main(argv=None):
               "(localhost:5434, fleet_db_dev or fleet_db_prodcopy).", file=sys.stderr)
         return 2
 
-    trips, lookups, _users, others = load_sources(args.url)
+    trips, _users, others = load_sources(args.url)
     other_urls = {name: [url for _id, url in rows] for name, rows in others.items()}
-    report = analyze(trips, lookups, read_uploads(args.uploads_dir), other_urls)
+    report = analyze(trips, read_uploads(args.uploads_dir), other_urls)
     print(render(report))
     if args.json_path:
         Path(args.json_path).write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")

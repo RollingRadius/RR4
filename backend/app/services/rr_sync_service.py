@@ -30,13 +30,11 @@ import httpx
 from sqlalchemy import text
 
 from app.config import settings
-from app.core.document_map import OWNER
 from app.core.rr_time import from_rr, to_rr
 from app.services import rr_booking_service as bs
-from app.services import rr_change_marks
+from app.services import rr_change_marks, rr_current_papers
 from app.services import rr_follow_service   # a module: it imports this one back
-from app.services.stage1_document_service import (link_owner_documents, resolve_owner, save_stage1_document,
-                                                  stored_owner_document)
+from app.services.stage1_document_service import OWNER_SYNC_MARKS, save_stage1_document
 from app.services.stored_file_service import load_stored_file
 from app.services.upload_storage import describe_upload
 
@@ -207,8 +205,49 @@ async def _try_resolve_rr_ids(trip, client: httpx.AsyncClient, token: str, db) -
 
 # ── Stage 1: Driver KYC + vehicle compliance docs ─────────────────────────────
 
-async def _fetch_driver_identities_by_id(driver_rr_id: str, client: httpx.AsyncClient, token: str) -> list[dict] | None:
-    """The driver's current identities[] from his own RR record (get_user_record_by_id), or None if unreadable."""
+_RR_DATES = ("issue_date", "expiry_date")
+
+
+async def _save_person_identities(user_id: str, identities: list[dict], etag: str | None, company_id: str | None,
+                                  client: httpx.AsyncClient, token: str) -> tuple[bool, str | None]:
+    """Write a person's whole list of documents in RR (a driver, an owner without a company, or one who is both).
+
+    RR's save_identities can't carry a date (it drops that document), so it empties the valid-till date of every paper on
+    the list: sending only a licence emptied the tax slip date of a driver who owns the truck. As soon as one paper has a
+    date the list goes through RR's normal update of the person, which keeps it and refuses when someone else changed the
+    record meanwhile. Only a CSR login may do that; with another login nothing is sent rather than a date lost."""
+    if not any(e.get(d) for e in identities for d in _RR_DATES):
+        body = {"user_id": user_id, "identities": [{k: v for k, v in e.items() if k not in _RR_DATES} for e in identities]}
+        if company_id:
+            body["company_id"] = company_id
+        try:
+            resp = await client.post(f"{settings.RR_API_BASE}/users/save_identities", json=body, headers=_json_header(token))
+        except Exception as exc:
+            return False, f"POST save_identities exception: {exc}"
+        if resp.status_code not in (200, 201):
+            return False, f"POST save_identities HTTP {resp.status_code}: {resp.text[:400]}"
+        return True, None
+    if not etag:
+        return False, "this person's record version in RR is not known - nothing sent (sync again)"
+    dated = [{k: (to_rr(from_rr(v)) if k in _RR_DATES and v else v) for k, v in e.items()} for e in identities]
+    try:
+        resp = await client.patch(f"{settings.RR_API_BASE}/users/{user_id}", json={"identities": dated},
+                                  headers={**_json_header(token), "If-Match": etag})
+    except Exception as exc:
+        return False, f"PATCH users exception: {exc}"
+    if resp.status_code in (401, 403, 404):
+        return False, ("this person has a paper with a valid-till date and only a CSR login may save that in RR - "
+                       "sign in to RR with a CSR login, then sync again (nothing sent)")
+    if resp.status_code == 412:
+        return False, "this person's documents were just changed in RR web - nothing sent (sync again)"
+    if resp.status_code not in (200, 201):
+        return False, f"PATCH users HTTP {resp.status_code}: {resp.text[:400]}"
+    return True, None
+
+
+async def _fetch_driver_identities_by_id(driver_rr_id: str, client: httpx.AsyncClient,
+                                         token: str) -> tuple[list[dict], str | None] | None:
+    """(the driver's current identities[], his record's _etag) from his own RR record (get_user_record_by_id), or None."""
     try:
         resp = await client.get(f"{settings.RR_API_BASE}/get_user_record_by_id", params={"record_id": driver_rr_id},
                                 headers=_auth_header(token))
@@ -220,14 +259,14 @@ async def _fetch_driver_identities_by_id(driver_rr_id: str, client: httpx.AsyncC
     data = resp.json()
     if str(data.get("_id") or driver_rr_id) != driver_rr_id:
         return None
-    return list(data.get("identities") or [])
+    return list(data.get("identities") or []), data.get("_etag")
 
 
 async def _fetch_driver_identities_via_vehicle(
     vehicle_rr_id: str | None, driver_rr_id: str, client: httpx.AsyncClient, token: str,
-) -> list[dict] | None:
+) -> tuple[list[dict], str | None] | None:
     """
-    Read a driver's current identities[] via the vehicle they're assigned to.
+    Read a driver's current identities[] (and _etag) via the vehicle they're assigned to.
 
     GET /users/<id> is restricted to the record's own owner and 404s for an
     LP/RR-ops session even with a correct id — but the driver's full user doc
@@ -252,7 +291,7 @@ async def _fetch_driver_identities_via_vehicle(
     for member in resp.json().get("crew") or []:
         worker = member.get("worker")
         if isinstance(worker, dict) and str(worker.get("_id")) == driver_rr_id:
-            return list(worker.get("identities") or [])
+            return list(worker.get("identities") or []), worker.get("_etag")
     return None
 
 
@@ -330,11 +369,12 @@ async def _push_driver_identities(
     # Read it from his own record (works for the org's LP/RR-ops/CSR session), else via the vehicle's crew.
     # Unknown -> send nothing (fix 2026-11-14: the old empty-baseline fallback sent number-only entries that wiped
     # every photo RR held - it happened whenever the vehicle's current crew driver was not this trip's driver).
-    existing = await _fetch_driver_identities_by_id(driver_rr_id, client, token)
-    if existing is None:
-        existing = await _fetch_driver_identities_via_vehicle(vehicle_rr_id, driver_rr_id, client, token)
-    if existing is None:
+    found = await _fetch_driver_identities_by_id(driver_rr_id, client, token)
+    if found is None:
+        found = await _fetch_driver_identities_via_vehicle(vehicle_rr_id, driver_rr_id, client, token)
+    if found is None:
         return False, "could not read the driver's current documents in RR - nothing sent (sync again)"
+    existing, etag = found
 
     existing_by_name: dict[str, int] = {}
     for idx, entry in enumerate(existing):
@@ -356,6 +396,13 @@ async def _push_driver_identities(
             need_front = False   # RR already shows exactly this stored photo
         if need_back and _rr_holds_file(db, it["back_url"], _side_photo(current, "Back")):
             need_back = False
+        if_missing = it.get("only_if_missing") or ()
+        if "front" in if_missing and _side_photo(current, "Front"):
+            need_front = False
+        if "back" in if_missing and _side_photo(current, "Back"):
+            need_back = False
+        if "number" in if_missing and (current or {}).get("number"):
+            it = {**it, "number": None}
 
         front_id = back_id = None
         if need_front:
@@ -394,29 +441,9 @@ async def _push_driver_identities(
     if not local_updates and not pushed_number:
         return True, None  # nothing changed — nothing to save
 
-    # RR's save_identities silently drops any identity entry carrying
-    # expiry_date (server-side indentation bug in RR's own code) — none of
-    # our driver doc types set one today, but strip defensively so a future
-    # addition can't silently vanish instead of erroring loudly.
-    clean_identities = [
-        {k: v for k, v in entry.items() if k != "expiry_date"}
-        for entry in existing
-    ]
-
-    body: dict = {"user_id": driver_rr_id, "identities": clean_identities}
-    if company_id:
-        body["company_id"] = company_id
-
-    try:
-        resp = await client.post(
-            f"{settings.RR_API_BASE}/users/save_identities",
-            json=body,
-            headers=_json_header(token),
-        )
-    except Exception as exc:
-        return False, f"POST save_identities exception: {exc}"
-    if resp.status_code != 200:
-        return False, f"POST save_identities HTTP {resp.status_code}: {resp.text[:400]}"
+    ok, err = await _save_person_identities(driver_rr_id, existing, etag, company_id, client, token)
+    if not ok:
+        return False, err
 
     for attr, rr_file_id in local_updates:
         setattr(entity, attr, rr_file_id)
@@ -434,6 +461,20 @@ def _mark_stored_as_sent(db, sent_files: list[tuple[str, str]]) -> None:
         for table in ("driver_documents", "vehicle_documents", "owner_documents", "trip_documents"):
             db.execute(text(f"UPDATE {table} SET rr_file_id = :f, rr_synced_sha256 = sha256 WHERE url_path = :u"),
                        {"f": rr_file_id, "u": url})
+
+
+def _remember_sent_photos(db, trip, columns) -> None:
+    """After RR accepted a stage (or Stage 1 part): RR web now holds our photos, so a later change of them here is not mistaken
+    for an RR web change by the pull (user, 2026-12-08: a photo changed on RR web after the user's save wins)."""
+    from app.core.document_map import UPLOAD_COLUMNS
+    from app.services import rr_pull_service, stage1_document_service
+    photo_columns = {c.column for c in UPLOAD_COLUMNS if not c.is_list}
+    for column in columns:
+        if column not in photo_columns:
+            continue
+        row = stage1_document_service.stored_row(db, getattr(trip, column, None))
+        if row is not None and row.rr_file_id and row.rr_synced_sha256 == row.sha256:
+            rr_pull_service.remember_sent_photo(trip, column, row.rr_file_id)
 
 
 def _side_photo(entry: dict | None, side: str):
@@ -455,7 +496,8 @@ def _rr_holds_file(db, url: str | None, rr_photo_id) -> bool:
     result = db.execute(text(
         "SELECT 1 FROM (SELECT url_path, rr_file_id, rr_synced_sha256, sha256 FROM driver_documents UNION ALL "
         "SELECT url_path, rr_file_id, rr_synced_sha256, sha256 FROM vehicle_documents UNION ALL "
-        "SELECT url_path, rr_file_id, rr_synced_sha256, sha256 FROM owner_documents) d "
+        "SELECT url_path, rr_file_id, rr_synced_sha256, sha256 FROM owner_documents UNION ALL "
+        "SELECT url_path, rr_file_id, rr_synced_sha256, sha256 FROM trip_documents) d "
         "WHERE url_path = :u AND rr_file_id = :f AND rr_synced_sha256 = sha256"), {"u": url, "f": str(rr_photo_id)})
     return bool(result is not None and result.first())
 
@@ -473,13 +515,17 @@ _ITEM_COLUMNS = {
 
 def _only_changed_items(trip, items: list[dict], synced_before: bool) -> list[dict]:
     """The identity items with every part (front, back, number) that did not change since the last successful Stage 1
-    sync left out (rr_change_marks). Before a first successful sync every part goes, as before."""
-    if not synced_before:
-        return items
+    sync left out (rr_change_marks). Before a first successful sync every part goes, but one nobody changed here (an old trip
+    from before the change marks) only where RR has none: RR's newer paper stays (user, 2026-12-04)."""
     out = []
     for it in items:
         front, back, number = _ITEM_COLUMNS[it["id_name"]]
         g = dict(it)
+        if not synced_before:
+            changed = rr_change_marks.changed_columns(trip)
+            out.append({**g, "only_if_missing": {k for k, col in (("front", front), ("back", back), ("number", number))
+                                                 if col not in changed}})
+            continue
         if not rr_change_marks.should_send(trip, front, True):
             g["front_url"] = None
         if back is None or not rr_change_marks.should_send(trip, back, True):
@@ -575,6 +621,13 @@ async def _push_identities(
             need_front = False   # RR already shows exactly this stored photo
         if need_back and _rr_holds_file(db, it["back_url"], _side_photo(current, "Back")):
             need_back = False
+        if_missing = it.get("only_if_missing") or ()
+        if "front" in if_missing and _side_photo(current, "Front"):
+            need_front = False
+        if "back" in if_missing and _side_photo(current, "Back"):
+            need_back = False
+        if "number" in if_missing and (current or {}).get("number"):
+            it = {**it, "number": None}
 
         front_id = back_id = None
         if need_front:
@@ -645,6 +698,7 @@ async def _push_vehicle_insurance(
     token: str,
     db,
     trip=None,
+    only_if_missing=(),
 ) -> tuple[bool, str | None]:
     """
     Push vehicle insurance (policy_number + photo) via PATCH /vehicles/{id}.
@@ -683,7 +737,11 @@ async def _push_vehicle_insurance(
 
     if needs_photo and _rr_holds_file(db, front_url, _side_photo(current, "Front")):
         needs_photo = False   # RR already shows exactly this stored photo
+    if "photo" in only_if_missing and current.get("photos"):
+        needs_photo = False
     needs_number = bool(policy_number) and current.get("policy_number") != policy_number
+    if "number" in only_if_missing and current.get("policy_number"):
+        needs_number = False
     if not needs_photo and not needs_number:
         return True, None  # RR already matches what we have — nothing changed
 
@@ -719,6 +777,8 @@ async def _push_vehicle_insurance(
         entity.rr_insurance_file_id = new_file_id
     if trip is not None and new_file_id:
         trip.rr_synced_doc_urls = {**(trip.rr_synced_doc_urls or {}), "Insurance::front": front_url}
+    if new_file_id:
+        _mark_stored_as_sent(db, [(front_url, new_file_id)])   # like the other papers: not sent again by other trips
     db.commit()
     return True, None
 
@@ -762,17 +822,16 @@ def owner_doc_items(trip, owner_kind: str) -> list[dict]:
     ]
 
 
-def owner_item_pending(item: dict, synced: dict, owner_kind: str) -> dict:
+def owner_item_pending(item: dict, synced: dict) -> dict:
     """What of one owner document this trip still has to send: {"photo", "number", "expiry"} flags.
-    The photo goes when it is new; the number / valid-till date also go alone when they changed. A person owner's
-    date is never sent (RR's save_identities drops identities that carry one), so it is never pending."""
+    The photo goes when it is new; the number / valid-till date also go alone when they changed."""
     if not item["front_url"]:
         return {"photo": False, "number": False, "expiry": False}
     key = item["key"]
     return {
         "photo": synced.get(f"{key}::front") != item["front_url"],
         "number": bool(item["number"]) and synced.get(f"{key}::number") != item["number"],
-        "expiry": owner_kind == "company" and bool(item["expiry"]) and synced.get(f"{key}::expiry") != item["expiry"],
+        "expiry": bool(item["expiry"]) and synced.get(f"{key}::expiry") != item["expiry"],
     }
 
 
@@ -805,7 +864,7 @@ async def find_vehicle_owner(trip, client: httpx.AsyncClient, token: str) -> tup
 
 
 async def fetch_owner_identities(owner: tuple[str, str], client: httpx.AsyncClient, token: str):
-    """(the owner's current documents in RR, the company's _etag or None), or None when they cannot be read."""
+    """(the owner's current documents in RR, his record's _etag), or None when they cannot be read."""
     kind, owner_id = owner
     try:
         if kind == "company":
@@ -829,7 +888,8 @@ _OWNER_ITEM_COLUMNS = {   # owner document key -> (photo column, number column, 
 }
 
 
-async def _push_owner_documents(trip, client: httpx.AsyncClient, token: str, db, send=None) -> tuple[bool, str | None]:
+async def _push_owner_documents(trip, client: httpx.AsyncClient, token: str, db, send=None,
+                                only_if_missing=()) -> tuple[bool, str | None]:
     """Send the truck owner's PAN / tax declaration to the owner of the trip's booking in RR (see above).
 
     Only a document this trip has not sent yet goes. The owner's current documents are read first and the new
@@ -844,7 +904,7 @@ async def _push_owner_documents(trip, client: httpx.AsyncClient, token: str, db,
     synced = dict(trip.rr_synced_doc_urls or {})
     to_push = []
     for it in owner_doc_items(trip, kind):
-        pending = owner_item_pending(it, synced, kind)
+        pending = owner_item_pending(it, synced)
         if send is not None:   # after a first successful sync: only what changed and was saved since
             photo_col, number_col, expiry_col = _OWNER_ITEM_COLUMNS[it["key"]]
             pending = {"photo": pending["photo"] and send(photo_col),
@@ -867,6 +927,15 @@ async def _push_owner_documents(trip, client: httpx.AsyncClient, token: str, db,
             # RR already shows exactly this stored photo: nothing to upload, and its valid-till date stays (P7)
             pending = {**pending, "photo": False}
             to_push[n] = (it, pending)
+        if only_if_missing:                # never synced, not changed here: only where RR has none
+            held = {"photo": _side_photo(entry, "Front"), "number": entry.get("number"), "expiry": entry.get("expiry_date")}
+            keep = {k for k, col in zip(("photo", "number", "expiry"), _OWNER_ITEM_COLUMNS[it["key"]])
+                    if col in only_if_missing and held[k]}
+            pending = {k: v and k not in keep for k, v in pending.items()}
+            it = {**it, **{k: None for k in ("number", "expiry") if k in keep}}
+            to_push[n] = (it, pending)
+            if not any(pending.values()):
+                continue
         if it["key"] == "Owner PAN" and not (it["number"] or entry.get("number")):
             # RR refuses a PAN without its number: nothing is sent until Stage 1 has it.
             return False, "truck owner's PAN number is missing - add it in Stage 1, then sync again"
@@ -881,25 +950,27 @@ async def _push_owner_documents(trip, client: httpx.AsyncClient, token: str, db,
             sent_files.append((it["front_url"], file_id))
         if it["number"] and (send is None or pending["number"] or not entry.get("number")):
             entry["number"] = it["number"]
-        if it["expiry"] and kind == "company" and (send is None or pending["expiry"]):
+        if it["expiry"] and (send is None or pending["expiry"]):
             entry["expiry_date"] = it["expiry"]
         if idx is None:
             identities.append(entry)
         else:
             identities[idx] = entry
 
-    try:
-        if kind == "company":
+    if only_if_missing and not any(any(pending.values()) for _it, pending in to_push):
+        return True, None                  # RR has its own of all of them
+    if kind == "company":
+        try:
             resp = await client.patch(f"{settings.RR_API_BASE}/companies/{owner_id}", json={"identities": identities},
                                       headers={**_json_header(token), "If-Match": etag})
-        else:
-            clean = [{k: v for k, v in e.items() if k != "expiry_date"} for e in identities]
-            resp = await client.post(f"{settings.RR_API_BASE}/users/save_identities",
-                                     json={"user_id": owner_id, "identities": clean}, headers=_json_header(token))
-    except Exception as exc:
-        return False, f"saving the truck owner's documents failed: {exc}"
-    if resp.status_code not in (200, 201):
-        return False, f"saving the truck owner's ({kind}) documents: HTTP {resp.status_code}: {resp.text[:300]}"
+        except Exception as exc:
+            return False, f"saving the truck owner's documents failed: {exc}"
+        if resp.status_code not in (200, 201):
+            return False, f"saving the truck owner's (company) documents: HTTP {resp.status_code}: {resp.text[:300]}"
+    else:
+        ok, err = await _save_person_identities(owner_id, identities, etag, None, client, token)
+        if not ok:
+            return False, f"saving the truck owner's (person) documents: {err}"
 
     sent_by_url = dict(sent_files)
     for it, pending in to_push:
@@ -908,7 +979,7 @@ async def _push_owner_documents(trip, client: httpx.AsyncClient, token: str, db,
             setattr(trip, it["front_attr"], sent_by_url[it["front_url"]])
         if it["number"]:
             synced[f"{it['key']}::number"] = it["number"]
-        if it["expiry"] and kind == "company":
+        if it["expiry"]:
             synced[f"{it['key']}::expiry"] = it["expiry"]
     trip.rr_synced_doc_urls = synced
     _mark_stored_as_sent(db, sent_files)
@@ -916,14 +987,27 @@ async def _push_owner_documents(trip, client: httpx.AsyncClient, token: str, db,
     return True, None
 
 
+def pick_person_account(items: list) -> dict | None:
+    """A person owner's own bank account: never a company's (a company's account carries the person who added it); his
+    primary one, else his newest own one (`items` newest first). RR makes a person's account primary only when it is the
+    first he added, and counts a company account he added himself - so his own may be non-primary (2 truck owners on prod,
+    2026-12-07); RR web's payment sheet lists his accounts newest first and does not look at primary."""
+    own = [b for b in items or [] if not b.get("created_by_company")]
+    return next((b for b in own if b.get("primary")), own[0] if own else None)
+
+
 async def fetch_owner_primary_bank(owner: tuple[str, str], client: httpx.AsyncClient, token: str):
-    """(readable, record) of the truck owner's PRIMARY bank record in RR (banking_details: created_by_company for a
-    company, created_by for a person). record is None when he has none; readable is False when RR could not be read."""
+    """(readable, record) of the truck owner's bank record in RR where the cheque goes: a company's PRIMARY record
+    (banking_details.created_by_company); a person's own record (pick_person_account). record is None when he has none;
+    readable is False when RR could not be read."""
     kind, owner_id = owner
-    where = {"created_by_company" if kind == "company" else "created_by": owner_id, "primary": True}
+    if kind == "company":
+        params = {"where": json.dumps({"created_by_company": owner_id, "primary": True}), "max_results": 1}
+    else:
+        params = {"where": json.dumps({"created_by": owner_id, "created_by_company": None}), "max_results": 50,
+                  "sort": '[("_created", -1)]'}
     try:
-        resp = await client.get(f"{settings.RR_API_BASE}/banking_details", headers=_auth_header(token),
-                                params={"where": json.dumps(where), "max_results": 1})
+        resp = await client.get(f"{settings.RR_API_BASE}/banking_details", headers=_auth_header(token), params=params)
     except Exception as exc:
         logger.warning(f"[RR Owner] bank lookup failed for {kind} {owner_id}: {exc}")
         return False, None
@@ -931,10 +1015,13 @@ async def fetch_owner_primary_bank(owner: tuple[str, str], client: httpx.AsyncCl
         logger.warning(f"[RR Owner] bank lookup HTTP {resp.status_code} for {kind} {owner_id}")
         return False, None
     items = resp.json().get("_items") or []
-    return True, (items[0] if items else None)
+    if kind == "company":
+        return True, (items[0] if items else None)
+    return True, pick_person_account(items)
 
 
-async def _push_owner_cheque(trip, client: httpx.AsyncClient, token: str, db) -> tuple[bool, str | None]:
+async def _push_owner_cheque(trip, client: httpx.AsyncClient, token: str, db,
+                             only_if_missing=False) -> tuple[bool, str | None]:
     """Send the truck owner's cancelled cheque where RR web keeps it: the photo (account_identity) of the booking
     owner's PRIMARY bank record. Only a cheque this trip has not sent yet goes. When the owner has no bank record in
     RR nothing is created (user, 2026-11-13: RR's payments use the primary record and need its account number)."""
@@ -950,6 +1037,8 @@ async def _push_owner_cheque(trip, client: httpx.AsyncClient, token: str, db) ->
         return False, "could not read the truck owner's bank account in RR - cheque not sent"
     if bank is None:
         return False, "truck owner has no bank account in RR - add it in RR web, then sync again (cheque not sent)"
+    if only_if_missing and bank.get("account_identity"):
+        return True, None   # never synced, not changed here: RR's own cheque stays
     if _rr_holds_file(db, url, bank.get("account_identity")):
         return True, None   # RR's primary bank record already shows exactly this stored cheque
     file_id = await _upload_file(url, client, token)
@@ -979,24 +1068,22 @@ _OWNER_PHOTO_SLOTS = (
 
 async def pull_owner_documents(db, trip, client: httpx.AsyncClient, token: str, *,
                                user, role_key: str, org_id) -> None:
-    """Collect the truck owner's PAN (photo + number), tax declaration (photo + valid-till date) and cancelled cheque
-    (photo of his primary bank record) from RR into our store, as RR web keeps them on the booking owner company
-    (+ New Trip / Confirm Booking). A document we already store for him is not collected (ours stays, changes made
-    in Stage 1 go to RR on the manual sync); one we do not have gets RR's copy, marked as already in RR. The trip
-    then shows his stored documents. Company owners only; the booking owner must be the company our owner
-    documents are stored under (else nothing is collected). The caller commits."""
+    """Put the truck owner's PAN (photo + number), tax declaration (photo + valid-till date) and cancelled cheque (photo of his
+    primary bank record) from RR on the trip (+ New Trip / Confirm Booking), as RR web keeps them on the booking owner
+    company. A place the trip has filled is left. They are marked as in RR, so this trip does not send them back. Company owners
+    only; the booking owner must be the trip's owner company (else nothing is collected). The caller commits."""
     owner = await find_vehicle_owner(trip, client, token)
     if owner is None or owner[0] != "company":
         return
-    if resolve_owner(db, trip, OWNER) != ("rr_company", owner[1]):
+    if trip.transporter_rr_company_id != owner[1]:
         logger.warning(f"[Collect Owner] {trip.trip_number}: booking owner {owner[1]} is not the trip's owner "
                        f"company {trip.transporter_rr_company_id} - nothing collected")
         return
     wanted = []
     for id_name, column, prefix in _OWNER_PHOTO_SLOTS:
-        if stored_owner_document(db, trip, column) is None:
+        if not getattr(trip, column):
             wanted.append((id_name, column, prefix))
-    cheque_wanted = stored_owner_document(db, trip, "s1_cancelled_cheque") is None
+    cheque_wanted = not trip.s1_cancelled_cheque
     if wanted:
         current = await fetch_owner_identities(owner, client, token)
         by_name = {e.get("id_name"): e for e in ((current[0] if current else None) or [])}
@@ -1019,8 +1106,6 @@ async def pull_owner_documents(db, trip, client: httpx.AsyncClient, token: str, 
         if bank and bank.get("account_identity"):
             await _store_owner_rr_file(db, trip, client, token, str(bank["account_identity"]), "s1_cancelled_cheque",
                                        "cheque", user=user, role_key=role_key, org_id=org_id)
-    db.flush()   # the app's sessions do not autoflush: the lookups below must see the rows stored here
-    link_owner_documents(db, trip)
 
 
 async def _store_owner_rr_file(db, trip, client, token, file_id: str, column: str, prefix: str, *,
@@ -1034,6 +1119,16 @@ async def _store_owner_rr_file(db, trip, client, token, file_id: str, column: st
     url = f"/uploads/trips/{trip.id}/{prefix}_{uuid.uuid4().hex}{ext}"
     save_stage1_document(db, trip=trip, column=column, url_path=url, file_name=Path(url).name, upload=upload,
                          user=user, role_key=role_key, org_id=org_id, uploaded_via="rr_sync", rr_file_id=file_id)
+    # RR holds exactly this: this trip does not send it (or its number / date) back
+    key, cache_attr = OWNER_SYNC_MARKS[column]
+    base, marks = key.split("::")[0], {key: getattr(trip, column)}
+    if column == "s1_pan" and trip.s1_pan_number:
+        marks[f"{base}::number"] = trip.s1_pan_number
+    if column == "s1_tax_declaration" and trip.s1_tax_declaration_expiry:
+        marks[f"{base}::expiry"] = to_rr(trip.s1_tax_declaration_expiry)   # the same UTC string the sync sends
+    trip.rr_synced_doc_urls = {**(trip.rr_synced_doc_urls or {}), **marks}
+    if cache_attr:
+        setattr(trip, cache_attr, file_id)
 
 
 async def _download_rr_file(file_id: str, client: httpx.AsyncClient, token: str):
@@ -1143,6 +1238,7 @@ async def _override_identity(
     setattr(entity, item["front_attr"], front_id)
     if item["back_attr"] and back_id:
         setattr(entity, item["back_attr"], back_id)
+    _mark_stored_as_sent(db, [(item["front_url"], front_id)] + ([(item["back_url"], back_id)] if back_id else []))
     db.commit()
     return True, None
 
@@ -1195,6 +1291,16 @@ async def _sync_stage1_docs(trip, client: httpx.AsyncClient, token: str, db) -> 
     def part_synced(part):
         return rr_change_marks.s1_part_synced(trip, part)
 
+    changed_now = rr_change_marks.changed_columns(trip)
+    papers_accepted: list[str] = []   # changed columns RR took: they are RR's current papers now
+
+    def unchanged(part):              # of a part that never synced: sent only where RR has none
+        return set() if part_synced(part) else set(rr_change_marks.S1_PARTS[part]) - changed_now
+
+    def took(part):
+        accepted.append(part)
+        papers_accepted.extend(c for c in rr_change_marks.S1_PARTS[part] if c in changed_now)
+
     def part_send(part):
         return (lambda col: rr_change_marks.should_send(trip, col, True)) if part_synced(part) else None
 
@@ -1207,7 +1313,7 @@ async def _sync_stage1_docs(trip, client: httpx.AsyncClient, token: str, db) -> 
         if not ok:
             errors.append(f"Driver docs: {err}")
         else:
-            accepted.append("driver")
+            took("driver")
     elif trip.driver_id:
         errors.append("Driver not found in RR — driver must exist in RR web first")
 
@@ -1219,7 +1325,7 @@ async def _sync_stage1_docs(trip, client: httpx.AsyncClient, token: str, db) -> 
         if not ok:
             errors.append(f"Vehicle docs: {err}")
         else:
-            accepted.append("vehicle")
+            took("vehicle")
 
         send_ins = part_send("insurance")
         ok, err = await _push_vehicle_insurance(
@@ -1227,31 +1333,35 @@ async def _sync_stage1_docs(trip, client: httpx.AsyncClient, token: str, db) -> 
             trip.s1_insurance_number if send_ins is None or send_ins("s1_insurance_number") else None,
             trip.s1_insurance if send_ins is None or send_ins("s1_insurance") else None,
             client, token, db, trip,
+            only_if_missing={k for k, col in (("photo", "s1_insurance"), ("number", "s1_insurance_number"))
+                             if col in unchanged("insurance")},
         )
         if not ok:
             errors.append(f"Insurance: {err}")
         else:
-            accepted.append("insurance")
+            took("insurance")
     elif trip.vehicle_id:
         errors.append("Vehicle not found in RR — vehicle must exist in RR web first")
 
     if trip.s1_pan or trip.s1_tax_declaration:
         attempted = True
-        ok, err = await _push_owner_documents(trip, client, token, db, send=part_send("owner"))
+        ok, err = await _push_owner_documents(trip, client, token, db, send=part_send("owner"),
+                                              only_if_missing=unchanged("owner"))
         if not ok:
             errors.append(f"Owner docs: {err}")
         else:
-            accepted.append("owner")
+            took("owner")
 
     if trip.s1_cancelled_cheque:
         attempted = True
         send_chq = part_send("cheque")
         if send_chq is None or send_chq("s1_cancelled_cheque"):
-            ok, err = await _push_owner_cheque(trip, client, token, db)
+            ok, err = await _push_owner_cheque(trip, client, token, db,
+                                               only_if_missing="s1_cancelled_cheque" in unchanged("cheque"))
             if not ok:
                 errors.append(f"Owner cheque: {err}")
             else:
-                accepted.append("cheque")
+                took("cheque")
         else:
             accepted.append("cheque")   # nothing changed since RR took it
 
@@ -1275,9 +1385,9 @@ async def _sync_stage1_docs(trip, client: httpx.AsyncClient, token: str, db) -> 
 
     if not attempted and not errors:
         return  # neither vehicle nor driver resolvable yet — nothing to do
-
     # The parts RR accepted are recorded and their marks cleared even when another part failed.
     rr_change_marks.mark_s1_parts_ok(trip, accepted)
+    _remember_sent_photos(db, trip, [c for p in accepted for c in rr_change_marks.S1_PARTS[p]])
     if errors:
         trip.rr_s1_sync_status = "failed"
         trip.rr_s1_sync_error = "; ".join(errors)[:800]
@@ -1285,7 +1395,8 @@ async def _sync_stage1_docs(trip, client: httpx.AsyncClient, token: str, db) -> 
         trip.rr_s1_sync_status = "synced"
         trip.rr_s1_synced_at = datetime.utcnow()
         trip.rr_s1_sync_error = None
-        rr_change_marks.clear(trip, rr_change_marks.STAGE_COLUMNS[1])
+        rr_change_marks.sent(trip, rr_change_marks.STAGE_COLUMNS[1])
+        _remember_sent_photos(db, trip, rr_change_marks.STAGE_COLUMNS[1])
     db.commit()
     logger.info(f"[RR Sync S1] Trip {trip.trip_number} stage1 doc sync: status={trip.rr_s1_sync_status}")
 
@@ -1323,7 +1434,8 @@ async def _sync_loading_slip(trip, client: httpx.AsyncClient, token: str, db) ->
         # RR already holds this exact slip: nothing to send (F6)
         trip.rr_s2_sync_status = "synced"
         trip.rr_s2_sync_error = None
-        rr_change_marks.clear(trip, rr_change_marks.STAGE_COLUMNS[2])
+        rr_change_marks.sent(trip, rr_change_marks.STAGE_COLUMNS[2])
+        _remember_sent_photos(db, trip, rr_change_marks.STAGE_COLUMNS[2])
         db.commit()
         return
 
@@ -1347,7 +1459,8 @@ async def _sync_loading_slip(trip, client: httpx.AsyncClient, token: str, db) ->
         trip.rr_s2_sync_status = "synced"
         trip.rr_s2_synced_at = datetime.utcnow()
         trip.rr_s2_sync_error = None
-        rr_change_marks.clear(trip, rr_change_marks.STAGE_COLUMNS[2])
+        rr_change_marks.sent(trip, rr_change_marks.STAGE_COLUMNS[2])
+        _remember_sent_photos(db, trip, rr_change_marks.STAGE_COLUMNS[2])
         _mark_stored_as_sent(db, [(trip.s2_loading_slip_url, rr_file_id)])
         db.commit()
         logger.info(
@@ -1529,7 +1642,8 @@ async def _sync_stage3(trip, client: httpx.AsyncClient, token: str, db) -> None:
     trip.rr_s3_sync_status = "synced"
     trip.rr_s3_synced_at = datetime.utcnow()
     trip.rr_s3_sync_error = None
-    rr_change_marks.clear(trip, rr_change_marks.STAGE_COLUMNS[3])
+    rr_change_marks.sent(trip, rr_change_marks.STAGE_COLUMNS[3])
+    _remember_sent_photos(db, trip, rr_change_marks.STAGE_COLUMNS[3])
     _mark_stored_as_sent(db, new_files)
     db.commit()
     logger.info(
@@ -1706,7 +1820,8 @@ async def _sync_stage4_fuel_slip(trip, client: httpx.AsyncClient, token: str, db
         trip.rr_s4_sync_status = "synced"
         trip.rr_s4_synced_at = datetime.utcnow()
         trip.rr_s4_sync_error = None
-        rr_change_marks.clear(trip, rr_change_marks.STAGE_COLUMNS[4])
+        rr_change_marks.sent(trip, rr_change_marks.STAGE_COLUMNS[4])
+        _remember_sent_photos(db, trip, rr_change_marks.STAGE_COLUMNS[4])
     db.commit()
 
 
@@ -1800,7 +1915,8 @@ async def _sync_stage5(trip, client: httpx.AsyncClient, token: str, db) -> None:
         trip.rr_s5_sync_status = "synced"
         trip.rr_s5_synced_at = datetime.utcnow()
         trip.rr_s5_sync_error = None
-        rr_change_marks.clear(trip, rr_change_marks.STAGE_COLUMNS[5])
+        rr_change_marks.sent(trip, rr_change_marks.STAGE_COLUMNS[5])
+        _remember_sent_photos(db, trip, rr_change_marks.STAGE_COLUMNS[5])
         if trip.s5_pod_url and pod_is_new:
             _mark_stored_as_sent(db, [(trip.s5_pod_url, rr_pod_id)])
         db.commit()

@@ -28,10 +28,10 @@ from app.models.trip import Trip
 from app.models.role import Role
 from app.models.driver import Driver
 from app.models.tracking import DriverLocation
-from app.services import fcm_service, rr_change_marks
+from app.services import fcm_service, rr_change_marks, rr_current_papers
 from app.services.gap_trail_service import TrailPing, build_trail_gaps, gaps_tracked_elsewhere
 from app.services.rr_booking_service import check_booking_amount
-from app.services.stage1_document_service import refresh_stage1_numbers, save_stage1_document
+from app.services.stage1_document_service import save_stage1_document
 from app.services.trip_document_service import save_loading_slip, save_trip_document, save_trip_document_list
 from app.services.upload_storage import describe_upload, write_disk_copy
 
@@ -1014,7 +1014,7 @@ def _check_identity_numbers(trip: "Trip", driving_license: Optional[str], aadhaa
                 "Driving licence number format is not accepted by RR - e.g. RJ1420230012345 "
                 "(state code + RTO + year + 7 digits) or with a series letter, e.g. UP32A20180012345"))
     aa = re.sub(r"\s", "", aadhaar or "")
-    if aa and aa != re.sub(r"\s", "", trip.s1_aadhaar or "") and not _AADHAAR_FORMAT.match(aa):
+    if aa and aa not in [re.sub(r"\s", "", v or "") for v in (trip.s1_aadhaar,)] and not _AADHAAR_FORMAT.match(aa):
         raise HTTPException(status_code=422, detail="Aadhaar number must be 12 digits and cannot start with 0 or 1")
 
 
@@ -1164,8 +1164,7 @@ async def submit_stage1(
         trip.s1_driver_name     = driver_name
         trip.s1_driver_phone    = driver_phone
         trip.s1_driving_license = driving_license
-        if aadhaar:
-            trip.s1_aadhaar     = aadhaar
+        if aadhaar:          trip.s1_aadhaar          = aadhaar
         if rc_number:        trip.s1_rc_number        = rc_number
         if puc_number:       trip.s1_puc_number       = puc_number
         if fitness_number:   trip.s1_fitness_number   = fitness_number
@@ -1178,21 +1177,7 @@ async def submit_stage1(
             trip.s1_helper_name  = ((helper_name or "").strip()[:100] or None) if helper_rr_user_id else None
             trip.s1_helper_phone = ((helper_phone or "").strip()[:20] or None) if helper_rr_user_id else None
 
-        if new_dl           is not None: trip.s1_driving_license_url      = new_dl
-        if new_dl_back      is not None: trip.s1_driving_license_back_url = new_dl_back
-        if new_aadhaar      is not None: trip.s1_aadhaar_url              = new_aadhaar
-        if new_aadhaar_back is not None: trip.s1_aadhaar_back_url         = new_aadhaar_back
-        if new_rc      is not None: trip.s1_rc                  = new_rc
-        if new_rc_back is not None: trip.s1_rc_back             = new_rc_back
-        if new_ins     is not None: trip.s1_insurance           = new_ins
-        if new_pol     is not None: trip.s1_pollution           = new_pol
-        if new_fit     is not None: trip.s1_fitness             = new_fit
-        if new_permit  is not None: trip.s1_permit              = new_permit
-        if new_pan     is not None: trip.s1_pan                 = new_pan
-        if new_tax     is not None: trip.s1_tax_declaration     = new_tax
-        if new_chq     is not None: trip.s1_cancelled_cheque    = new_chq
-
-        # Store each uploaded file once, on its owner (driver, vehicle, vehicle owner), in the database
+        # Each uploaded file is stored as this trip's own paper, in the database
         for column, url in (
             ('s1_driving_license_url', new_dl), ('s1_driving_license_back_url', new_dl_back),
             ('s1_aadhaar_url', new_aadhaar), ('s1_aadhaar_back_url', new_aadhaar_back),
@@ -1200,12 +1185,12 @@ async def submit_stage1(
             ('s1_pollution', new_pol), ('s1_fitness', new_fit), ('s1_permit', new_permit),
             ('s1_pan', new_pan), ('s1_tax_declaration', new_tax), ('s1_cancelled_cheque', new_chq),
         ):
-            if url is not None:
-                file_name, stored_upload = stage1_uploads[url]
-                save_stage1_document(db, trip=trip, column=column, url_path=url, file_name=file_name,
-                                     upload=stored_upload, user=current_user, role_key=role_key,
-                                     org_id=user_org.organization_id)
-        refresh_stage1_numbers(db, trip)
+            if url is None:
+                continue
+            file_name, stored_upload = stage1_uploads[url]
+            save_stage1_document(db, trip=trip, column=column, url_path=url, file_name=file_name,
+                                 upload=stored_upload, user=current_user, role_key=role_key,
+                                 org_id=user_org.organization_id)
 
         was_already_submitted = trip.current_stage >= 1
 
@@ -2039,7 +2024,7 @@ async def upload_loading_slip_local(
                           file_name=local_name, upload=slip_upload, user=current_user, role_key=role_key,
                           org_id=user_org.organization_id)
         db.commit()
-        return {"success": True, "local_url": local_url, "trip": trip.to_dict()}
+        return {"success": True, "local_url": local_url, "trip": rr_current_papers.trip_dict(db, trip)}
     finally:
         db.close()
 
@@ -2764,7 +2749,7 @@ def _enrich(trip: Trip, db: Session) -> dict:
     """Add vehicle plate, driver name, and org names to trip dict."""
     from app.models.company import Organization
 
-    data = trip.to_dict()
+    data = rr_current_papers.trip_dict(db, trip)
 
     # Vehicle plate
     if trip.vehicle_id:

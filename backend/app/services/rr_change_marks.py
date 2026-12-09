@@ -11,9 +11,18 @@ files copied from the disk and links repointed by scripts are never recorded as 
 
 The list lives in the trip's existing JSON column trips.rr_synced_doc_urls under CHANGED_KEY (no migration)."""
 
-from datetime import timezone
+from datetime import date, datetime, timezone
+from decimal import Decimal
 
 CHANGED_KEY = "_changed"
+# Columns whose value was taken from RR and not changed here since: RR web's next change of them is taken too, also before
+# their stage was ever synced (a filled field of a never-synced stage is otherwise a user's own, not sent yet).
+PULLED_KEY = "_pulled"
+# RR web's value of each field as this trip last knew it: read by a pull, or just sent by our sync and accepted. RR web's value
+# differing from it means RR web staff changed it since, and the pull takes it - also over a value saved here and not synced yet:
+# the latest change wins, and the Sync button pulls it before sending (user, 2026-12-07, main case C). Not known yet -> RR web's
+# value is only remembered (an older trip's first look must not undo a user's unsynced change).
+RR_KNOWN_KEY = "_rr_known"
 # + New Trip's parcel fields RR's create_trip has no input for could not be sent yet; the next Sync sends them.
 PARCEL_PENDING_KEY = "_parcel_pending"
 
@@ -47,8 +56,29 @@ def record_changes(trip, before: dict) -> list[str]:
     if changed:
         marks = dict(trip.rr_synced_doc_urls or {})
         marks[CHANGED_KEY] = sorted(set(marks.get(CHANGED_KEY) or []) | set(changed))
+        if marks.get(PULLED_KEY):
+            marks[PULLED_KEY] = sorted(set(marks[PULLED_KEY]) - set(changed))
         trip.rr_synced_doc_urls = marks
     return changed
+
+
+def mark_changed(trip, columns) -> None:
+    """The user chose these over what RR web has, although the trip itself already held them: they are sent again."""
+    if columns:
+        marks = dict(trip.rr_synced_doc_urls or {})
+        marks[CHANGED_KEY] = sorted(set(marks.get(CHANGED_KEY) or []) | set(columns))
+        trip.rr_synced_doc_urls = marks
+
+
+def mark_pulled(trip, columns) -> None:
+    """These values were just taken from RR."""
+    marks = dict(trip.rr_synced_doc_urls or {})
+    marks[PULLED_KEY] = sorted(set(marks.get(PULLED_KEY) or []) | (set(columns) & set(ALL_COLUMNS)))
+    trip.rr_synced_doc_urls = marks
+
+
+def came_from_rr(trip, column: str) -> bool:
+    return column in ((getattr(trip, "rr_synced_doc_urls", None) or {}).get(PULLED_KEY) or [])
 
 
 def parcel_pending(trip) -> bool:
@@ -89,6 +119,44 @@ def changed_columns(trip) -> set:
 def should_send(trip, column: str, stage_synced_before: bool) -> bool:
     """Send this column now? Yes when its stage never synced successfully before, else only when it changed."""
     return (not stage_synced_before) or column in changed_columns(trip)
+
+
+def _plain(value):
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return str(value)
+    return value
+
+
+def remember_rr_values(trip, values: dict) -> None:
+    """RR web holds these values now ({column: value}, None = nothing in RR web)."""
+    if values:
+        marks = dict(getattr(trip, "rr_synced_doc_urls", None) or {})
+        marks[RR_KNOWN_KEY] = {**(marks.get(RR_KNOWN_KEY) or {}), **{c: _plain(v) for c, v in values.items()}}
+        trip.rr_synced_doc_urls = marks
+
+
+def forget_rr_values(trip, columns) -> None:
+    marks = dict(getattr(trip, "rr_synced_doc_urls", None) or {})
+    known = {c: v for c, v in (marks.get(RR_KNOWN_KEY) or {}).items() if c not in set(columns)}
+    if known:
+        marks[RR_KNOWN_KEY] = known
+    else:
+        marks.pop(RR_KNOWN_KEY, None)
+    trip.rr_synced_doc_urls = marks
+
+
+def rr_known(trip, column: str) -> tuple[bool, object]:
+    """(known?, RR web's value as the trip last knew it)."""
+    known = (getattr(trip, "rr_synced_doc_urls", None) or {}).get(RR_KNOWN_KEY) or {}
+    return column in known, known.get(column)
+
+
+def sent(trip, columns) -> None:
+    """RR accepted these columns: off the changed list, and RR web now holds the trip's values of them."""
+    clear(trip, columns)
+    remember_rr_values(trip, {c: getattr(trip, c, None) for c in columns})
 
 
 def clear(trip, columns) -> None:
@@ -139,7 +207,7 @@ def mark_s1_parts_ok(trip, parts) -> None:
     parts = set(parts)
     if not parts:
         return
-    clear(trip, [c for p in parts for c in S1_PARTS[p]])
+    sent(trip, [c for p in parts for c in S1_PARTS[p]])
     marks = dict(getattr(trip, "rr_synced_doc_urls", None) or {})
     marks[S1_PARTS_OK_KEY] = sorted(set(marks.get(S1_PARTS_OK_KEY) or []) | parts)
     trip.rr_synced_doc_urls = marks
@@ -149,6 +217,7 @@ def forget_s1_parts(trip, parts) -> None:
     """Papers of these parts left the trip (reassign / booking cancel): their marks and "reached RR" record go too,
     so the NEW driver's / truck's / owner's papers are pulled and sent as new."""
     clear(trip, [c for p in parts for c in S1_PARTS[p]])
+    forget_rr_values(trip, [c for p in parts for c in S1_PARTS[p]])
     marks = dict(getattr(trip, "rr_synced_doc_urls", None) or {})
     left = set(marks.get(S1_PARTS_OK_KEY) or []) - set(parts)
     if left:

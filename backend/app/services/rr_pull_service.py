@@ -4,15 +4,18 @@ user 2026-11-24). Our side -> RR stays the send-only-what-changed sync; this is 
 Only what our app has is compared (RR-only fields are never read). Per field:
 - same on both sides                                         -> nothing;
 - our user changed it and it is not sent yet (rr_change_marks) -> ours wins (the sync sends it);
-- ours is filled but its stage never synced                  -> ours wins (not sent yet);
+- ours is filled but its stage never synced                  -> ours wins (not sent yet) - unless it came from RR itself
+                                                                and nobody changed it here (rr_change_marks.PULLED_KEY);
 - RR has nothing                                             -> nothing (RR web does not wipe our data; only the
                                                                 Helper removed from RR's crew leaves our trip too,
                                                                 and emptied parcel details - rr_parcel_details.py);
 - otherwise RR web changed it                                -> copied into our trip, never sent back.
 Photos: RR keeps a photo as a file record; RR web replaces a photo IN PLACE (same id, new bytes - F15), so a photo is
 seen by "file id @ file etag" (kept per trip in trips.rr_synced_doc_urls[_RR_SEEN]); a photo is downloaded only
-when that changed, and stored with the app's own storage code (Stage 1 under its driver / truck / owner, Stages 2-5
-under the trip), marked as already in RR (rr_file_id) so it is never sent back, with author "RR web".
+when that changed, and stored with the app's own storage code under the trip, marked as already in RR (rr_file_id) so it is
+never sent back, with author "RR web".
+Stage 1 papers are pulled like every other stage: what differs is saved on the trip, the replaced photo stays with the trip
+as an older one (user, 2026-12-05; md/RR_PULL_AND_SAVE_RULES.md).
 Each trip with pulls gets one trip_booking_events row "rr_web_updated" (the fields in `reason`) and
 trips.rr_web_changed_at. RR reads are batched (about 7 calls per 50 trips). Never raises.
 """
@@ -26,13 +29,16 @@ from pathlib import Path
 from email.utils import parsedate_to_datetime
 from types import SimpleNamespace
 
+import httpx  # noqa: F401  (tests patch it)
+
 from app.config import settings
 from app.core.document_map import UPLOAD_COLUMNS
+from app.core.rr_time import to_rr
 from app.models import trip_booking_event as ev
-from app.models.document import DriverDocument, OwnerDocument, TripDocument, VehicleDocument
 # modules, not names: rr_sync_service imports this module back (through rr_follow_service), and tests patch them
 from app.services import rr_booking_service as bs
-from app.services import rr_change_marks, rr_parcel_details, rr_sync_service, stage1_document_service, trip_document_service
+from app.services import (rr_change_marks, rr_current_papers, rr_parcel_details, rr_sync_service, stage1_document_service,
+                          trip_document_service)
 from app.services.upload_storage import describe_upload
 
 logger = logging.getLogger(__name__)
@@ -237,20 +243,27 @@ def may_take_rr(trip, column: str, stage: int, ours_filled: bool) -> bool:
     # another part of Stage 1 failed (fc11, 2026-11-25).
     synced = (rr_change_marks.s1_part_synced(trip, rr_change_marks.s1_part_of(column)) if stage == 1
               else stage_synced(trip, stage))
-    if ours_filled and not synced:
+    if ours_filled and not synced and not rr_change_marks.came_from_rr(trip, column):
         return False
     return True
 
 
+def rr_changed_since_known(trip, column, rr_raw, kind) -> bool:
+    """RR web staff changed this value after the trip last knew RR web's value (read by a pull or sent by our sync)."""
+    known, value = rr_change_marks.rr_known(trip, column)
+    return known and norm(value, kind) != norm(rr_raw, kind)
+
+
 def value_to_pull(trip, column, stage, rr_raw, kind):
-    """(take?, new column value). Pure."""
+    """(take?, new column value). Pure. A value saved here and not synced is kept, unless RR web changed its value after
+    that: the latest change wins (user, 2026-12-07)."""
     rr = norm(rr_raw, kind)
     if rr is None:
         return False, None
     ours = norm(getattr(trip, column, None), kind)
     if ours == rr:
         return False, None
-    if not may_take_rr(trip, column, stage, ours is not None):
+    if not may_take_rr(trip, column, stage, ours is not None) and not rr_changed_since_known(trip, column, rr_raw, kind):
         return False, None
     return True, _to_column(column, rr_raw, kind)
 
@@ -263,6 +276,26 @@ def helper_to_pull(trip, rr_trip: dict | None):
         return False, None
     helper = bs.crew_helper(crew)
     return helper != (trip.s1_helper_rr_user_id or None), helper
+
+
+def _weight_changed_since_known(trip, rr_w, unit) -> bool:
+    known, kg = rr_change_marks.rr_known(trip, "s3_loaded_truck_weight_kg")
+    if not known:
+        return False
+    try:
+        known_w = round(float(kg), 3) if kg not in (None, "") else None
+    except (TypeError, ValueError):
+        known_w = None
+    known_u = (rr_change_marks.rr_known(trip, "s3_loaded_truck_weight_unit")[1] or "kg").lower()
+    return (known_w, known_u) != (rr_w, unit)
+
+
+def _rr_weight(kanta: dict | None):
+    """RR's actual_kanta_weight as (kg text or None, unit)."""
+    if not kanta or kanta.get("weight") in (None, ""):
+        return None, None
+    w = round(float(kanta["weight"]), 3)
+    return (str(int(w)) if w == int(w) else str(w)), ("tons" if str(kanta.get("weight_unit") or "").upper().startswith("TONNE") else "kg")
 
 
 def weight_to_pull(trip, kanta: dict | None):
@@ -279,7 +312,9 @@ def weight_to_pull(trip, kanta: dict | None):
     if ours_w == rr_w and ours_u == unit:
         return False, None, None
     pending = {"s3_loaded_truck_weight_kg", "s3_loaded_truck_weight_unit"} & rr_change_marks.changed_columns(trip)
-    if pending or (ours_w is not None and not stage_synced(trip, 3)):
+    blocked = pending or (ours_w is not None and not stage_synced(trip, 3)
+                          and not rr_change_marks.came_from_rr(trip, "s3_loaded_truck_weight_kg"))
+    if blocked and not _weight_changed_since_known(trip, rr_w, unit):
         return False, None, None
     text = str(int(rr_w)) if rr_w == int(rr_w) else str(rr_w)
     return True, text, unit
@@ -294,7 +329,10 @@ def photo_action(trip, column, stage, rr_file_id, rr_etag, stored_rr_file_id):
     if seen == ref:
         return "skip"
     seen_id = seen.split("@")[0] if seen else None
-    may_take = may_take_rr(trip, column, stage, bool(getattr(trip, column, None)))
+    # A photo saved here and not synced is kept, unless RR web's photo changed after the trip last knew it: the latest change
+    # wins, as for values (user, 2026-12-08).
+    may_take = (may_take_rr(trip, column, stage, bool(getattr(trip, column, None)))
+                or rr_photo_changed_since_seen(trip, column, rr_file_id, rr_etag))
     if stored_rr_file_id == rr_file_id and seen_id != rr_file_id:
         # First look at the file we sent (same RR id). RR web may already have replaced it IN PLACE (same id, new
         # bytes) before this first look - "RR holds exactly ours" was assumed and that change was never pulled (found
@@ -303,6 +341,25 @@ def photo_action(trip, column, stage, rr_file_id, rr_etag, stored_rr_file_id):
     if not may_take:
         return "skip"
     return "check"
+
+
+def rr_photo_changed_since_seen(trip, column, rr_file_id, rr_etag) -> bool:
+    """RR web's photo is another file than the one the trip last knew there (or the same file replaced in place, when its
+    version was known). Not known yet -> False."""
+    seen = ((trip.rr_synced_doc_urls or {}).get(RR_SEEN_KEY) or {}).get(column)
+    if not seen:
+        return False
+    seen_id, _, seen_etag = seen.partition("@")
+    if seen_id != str(rr_file_id):
+        return True
+    return bool(seen_etag) and seen_etag != (rr_etag or "")
+
+
+def remember_sent_photo(trip, column, rr_file_id) -> None:
+    """Our sync just put this file on RR web for this column (its version is not known yet)."""
+    seen = ((trip.rr_synced_doc_urls or {}).get(RR_SEEN_KEY) or {}).get(column)
+    if not seen or seen.partition("@")[0] != str(rr_file_id):
+        remember_seen(trip, column, rr_file_id, None)
 
 
 def remember_seen(trip, column, rr_file_id, rr_etag):
@@ -319,12 +376,22 @@ def _hdr(token):
     return {"Authorization": f"Bearer {token}"}
 
 
-async def _get_many(client, token, resource, where, projection, n):
-    resp = await client.get(f"{settings.RR_API_BASE}/{resource}", headers=_hdr(token), params={
-        "where": json.dumps(where), "projection": json.dumps(projection), "max_results": max(n, 1)})
+async def _get_many(client, token, resource, where, projection, n, sort=None):
+    params = {"where": json.dumps(where), "projection": json.dumps(projection), "max_results": max(n, 1)}
+    if sort:
+        params["sort"] = sort
+    resp = await client.get(f"{settings.RR_API_BASE}/{resource}", headers=_hdr(token), params=params)
     if resp.status_code != 200:
         raise RuntimeError(f"RR {resource} HTTP {resp.status_code}")
     return resp.json().get("_items", [])
+
+
+def _as_owner(user: dict | None) -> dict | None:
+    """A person's record as the owner papers are read: RR names his PAN "PAN Card" (a company's is "PAN")."""
+    if user is None:
+        return None
+    entries = [i for i in user.get("identities") or [] if i.get("id_name") != "PAN"]
+    return {**user, "identities": [{**i, "id_name": "PAN"} if i.get("id_name") == "PAN Card" else i for i in entries]}
 
 
 async def read_rr_records(client, token, trips) -> dict:
@@ -333,6 +400,8 @@ async def read_rr_records(client, token, trips) -> dict:
     out, ids = {}, lambda attr: list(dict.fromkeys(getattr(t, attr) for t in trips if getattr(t, attr, None)))
     parcels, rtrips, drivers, vehicles, owners = (ids("rr_parcel_id"), ids("rr_trip_id"), ids("rr_driver_id"),
                                                   ids("rr_vehicle_id"), ids("transporter_rr_company_id"))
+    persons = list(dict.fromkeys(t.transporter_rr_user_id for t in trips
+                                 if t.transporter_rr_user_id and not t.transporter_rr_company_id))     # owners without a company
     by = {}
 
     async def read(kind, resource, ids_, where_key, projection, extra=None, per=1):
@@ -352,8 +421,9 @@ async def read_rr_records(client, token, trips) -> dict:
     await read("parcel", "parcels", parcels, "_id", {"documents": 1, "actual_kanta_weight": 1, "loading": 1,
                                                      "unloading": 1, **rr_parcel_details.PROJECTION})
     await read("trip", "trips", rtrips, "_id", {"trip_documents": 1, "crew": 1})
-    if not await read("driver", "users", drivers, "_id", {"identities": 1}):
-        for d in drivers:                     # LP / RR-ops logins may not list users: RR's own per-user read
+    people = list(dict.fromkeys(drivers + persons))
+    if not await read("driver", "users", people, "_id", {"identities": 1}):
+        for d in people:                      # LP / RR-ops logins may not list users: RR's own per-user read
             try:
                 resp = await client.get(f"{settings.RR_API_BASE}/get_user_record_by_id", headers=_hdr(token),
                                         params={"record_id": d})
@@ -366,12 +436,29 @@ async def read_rr_records(client, token, trips) -> dict:
     await read("bank", "banking_details", owners, "created_by_company", {"created_by_company": 1,
                                                                          "account_identity": 1},
                extra={"primary": True}, per=2)
+    # a person's own account (rr_sync_service.pick_person_account: no company on it; primary, else his newest)
+    for start in range(0, len(persons), BATCH):
+        chunk = persons[start:start + BATCH]
+        try:
+            rows = await _get_many(client, token, "banking_details", {"created_by": {"$in": chunk}, "created_by_company": None},
+                                   {"created_by": 1, "created_by_company": 1, "account_identity": 1, "primary": 1},
+                                   len(chunk) * 10, sort='[("_created", -1)]')
+        except Exception as exc:
+            logger.info(f"[RR Pull] banking_details not readable ({exc}) - skipped")
+            break
+        for person in chunk:
+            got = rr_sync_service.pick_person_account([r for r in rows if str(r.get("created_by")) == person])
+            if got is not None:
+                by[("person_bank", person)] = got
     for t in trips:
+        person = None if t.transporter_rr_company_id else t.transporter_rr_user_id
+        owner = rr_current_papers.owner_key(t)
         out[t.id] = {"parcel": by.get(("parcel", str(t.rr_parcel_id))), "trip": by.get(("trip", str(t.rr_trip_id))), "read_at": read_at,
+                     "rr_ids": {"driver": t.rr_driver_id, "vehicle": t.rr_vehicle_id, "owner": owner, "bank": owner},
                      "driver": by.get(("driver", str(t.rr_driver_id))),
                      "vehicle": by.get(("vehicle", str(t.rr_vehicle_id))),
-                     "owner": by.get(("owner", str(t.transporter_rr_company_id))),
-                     "bank": by.get(("bank", str(t.transporter_rr_company_id)))}
+                     "owner": _as_owner(by.get(("driver", person))) if person else by.get(("owner", str(t.transporter_rr_company_id))),
+                     "bank": by.get(("person_bank", person)) if person else by.get(("bank", str(t.transporter_rr_company_id)))}
     file_ids = list(dict.fromkeys([fid for t in trips for (col, _s, src, get, _p, _l) in PHOTOS
                                    if (fid := get(out[t.id].get(src)))]
                                   + [fid for t in trips for fid in material_ids(out[t.id].get("parcel") or {})]))
@@ -389,23 +476,11 @@ async def read_rr_records(client, token, trips) -> dict:
 
 # ── applying ────────────────────────────────────────────────────────────────────
 
-def _stored_row(db, url):
-    """The stored document behind a trip column's URL (any document table), or None."""
-    if not url:
-        return None
-    for model in (DriverDocument, VehicleDocument, OwnerDocument, TripDocument):
-        row = db.query(model).filter(model.url_path == url).first()
-        if row is not None:
-            return row
-    return None
+_stored_row = stage1_document_service.stored_row
 
 
-async def _store_photo(db, trip, column, stage, prefix, file_id, client, token) -> bool:
-    """Download RR's file and store it as this trip column's document. False when it could not be read or it is the
-    same bytes we hold."""
-    got = await rr_sync_service._download_rr_file(file_id, client, token)
-    if got is None:
-        return False
+def _store_photo(db, trip, column, stage, prefix, file_id, got) -> bool:
+    """Store RR's downloaded file as this trip column's document. False when it is the same bytes we hold."""
     content, content_type, file_name = got
     upload = describe_upload(content, file_name, content_type)
     row = _stored_row(db, getattr(trip, column, None))
@@ -416,10 +491,6 @@ async def _store_photo(db, trip, column, stage, prefix, file_id, client, token) 
     kw = dict(url_path=url, file_name=Path(url).name, upload=upload, user=RR_WEB_ACTOR, role_key=RR_WEB_ROLE,
               org_id=trip.organization_id, uploaded_via="rr_web", rr_file_id=file_id)
     if stage == 1:
-        # Set before saving: when the owner's stored paper is this same file, save_stage1_document points the trip
-        # at THAT row's link instead - setting it after (as before) left the trip on a link stored nowhere (broken
-        # photo; found in the e2e run 2026-11-25 after a reassign to a driver whose papers we already held).
-        setattr(trip, column, url)
         stage1_document_service.save_stage1_document(db, trip=trip, column=column, **kw)
         _mark_in_rr(trip, column, getattr(trip, column), file_id)
     elif column == "s2_loading_slip_url":
@@ -459,6 +530,18 @@ def stage1_sync_mark(column: str):
     if column == "s1_insurance":
         return "Insurance::front", "rr_insurance_file_id"
     return stage1_document_service.OWNER_SYNC_MARKS.get(column)
+
+
+def _owner_values_in_rr(trip, pulled: list) -> None:
+    """The owner's PAN number / tax slip date just taken from RR is what RR holds: the sync's "already sent" marks follow,
+    so a later change back to the old value is sent (found 2026-12-05: the old mark made it look already in RR)."""
+    marks = {}
+    if "s1_pan_number" in pulled and trip.s1_pan_number:
+        marks["Owner PAN::number"] = trip.s1_pan_number.strip().upper()
+    if "s1_tax_declaration_expiry" in pulled and trip.s1_tax_declaration_expiry:
+        marks["Owner Tax Declaration::expiry"] = to_rr(trip.s1_tax_declaration_expiry)
+    if marks:
+        trip.rr_synced_doc_urls = {**(trip.rr_synced_doc_urls or {}), **marks}
 
 
 def _mark_in_rr(trip, column: str, url: str, file_id: str) -> None:
@@ -548,23 +631,29 @@ async def _pull_helper(trip, rr_trip: dict | None, client, token) -> bool:
 
 async def pull_trip(db, trip, records: dict, etags: dict, client, token) -> list[str]:
     """Copy RR web's changes into this trip (see module doc). Returns the columns pulled; the caller commits."""
-    pulled = []
+    pulled, known = [], {}
     has_booking = bool(trip.rr_vehicle_id) and trip.booking_status != "booking_cancelled"
     for column, stage, source, get, kind, _label in VALUES:
         if stage == 1 and not has_booking:
             continue
+        if records.get(source) is not None:
+            known[column] = get(records.get(source))
         take, value = value_to_pull(trip, column, stage, get(records.get(source)), kind)
         if take:
             setattr(trip, column, value)
             pulled.append(column)
+    _owner_values_in_rr(trip, pulled)
     if not rr_change_marks.parcel_pending(trip):
         pulled += await rr_parcel_details.pull(trip, records.get("parcel"), records.get("read_at"), client, token)
     if has_booking and await _pull_helper(trip, records.get("trip"), client, token):
         pulled.append("s1_helper_rr_user_id")
-    take, kg, unit = weight_to_pull(trip, (records.get("parcel") or {}).get("actual_kanta_weight"))
+    kanta = (records.get("parcel") or {}).get("actual_kanta_weight")
+    take, kg, unit = weight_to_pull(trip, kanta)
     if take:
         trip.s3_loaded_truck_weight_kg, trip.s3_loaded_truck_weight_unit = kg, unit
         pulled.append("s3_loaded_truck_weight_kg")
+    if records.get("parcel") is not None:
+        known["s3_loaded_truck_weight_kg"], known["s3_loaded_truck_weight_unit"] = _rr_weight(kanta)
     # Actual invoice value = RR's parcels.cost. RR's cost starts as the placeholder sent at trip creation, so it is
     # taken only when ours is filled and Stage 3 synced (an RR web correction of the real value), never into an empty one.
     cost = (records.get("parcel") or {}).get("cost")
@@ -573,8 +662,9 @@ async def pull_trip(db, trip, records: dict, etags: dict, client, token) -> list
         if take:
             trip.s3_actual_invoice_value = value
             pulled.append("s3_actual_invoice_value")
-    if await _pull_material_docs(db, trip, records.get("parcel") or {}, etags, client, token):
-        pulled.append("s3_material_doc_urls")
+        known["s3_actual_invoice_value"] = cost
+    # All photos are downloaded first and saved together at the end: nobody else's save should wait for our downloads.
+    photos = []
     for column, stage, source, get, prefix, _label in PHOTOS:
         if stage == 1 and not has_booking:
             continue
@@ -585,11 +675,25 @@ async def pull_trip(db, trip, records: dict, etags: dict, client, token) -> list
         action = photo_action(trip, column, stage, fid, etags.get(fid), getattr(stored, "rr_file_id", None))
         if action == "skip":
             continue
-        if action == "check" and await _store_photo(db, trip, column, stage, prefix, fid, client, token):
-            pulled.append(column)
+        got = None
+        if action == "check":
+            got = await rr_sync_service._download_rr_file(fid, client, token)
+            if got is None:
+                continue                     # not readable right now: looked at again next time
+        photos.append((column, stage, prefix, fid, got))
+    if await _pull_material_docs(db, trip, records.get("parcel") or {}, etags, client, token):
+        pulled.append("s3_material_doc_urls")
+    for column, stage, prefix, fid, got in photos:
+        if got is not None:
+            if _store_photo(db, trip, column, stage, prefix, fid, got):
+                pulled.append(column)
         remember_seen(trip, column, fid, etags.get(fid))
-    if pulled and any(c.startswith("s1_") for c in pulled):
-        stage1_document_service.refresh_stage1_numbers(db, trip)       # pulled numbers / valid-till dates reach the stored papers too
+    # A value saved here and not synced that RR web changed afterwards was just replaced by RR web's: it is not sent back.
+    replaced = set(pulled) | ({"s3_loaded_truck_weight_unit"} if "s3_loaded_truck_weight_kg" in pulled else set())
+    rr_change_marks.clear(trip, replaced & rr_change_marks.changed_columns(trip))
+    rr_change_marks.remember_rr_values(trip, known)
+    if pulled:
+        rr_change_marks.mark_pulled(trip, pulled)
     return pulled
 
 
@@ -615,12 +719,14 @@ async def pull_trips(db, trips: list, client, token, *, claim: bool = True) -> l
                 continue                     # ours is newer than this read of RR; the next look takes what is new
             before_marks = json.dumps(trip.rr_synced_doc_urls or {}, sort_keys=True)
             pulled = await pull_trip(db, trip, records.get(trip.id) or {}, etags, client, token)
+            # Papers no longer on the trip (the old driver's after a reassign, older copies) are removed: no old copies.
+            dropped = stage1_document_service.drop_unlinked(db, trip, reason="no longer on the trip (RR web check)")
             if pulled:
                 db.add(ev.TripBookingEvent(trip_id=trip.id, event=RR_WEB_UPDATED, rr_trip_id=trip.rr_trip_id,
                                            created_by=None, reason=", ".join(LABELS.get(c, c) for c in pulled)[:2000]))
                 trip.rr_web_changed_at = datetime.now(timezone.utc)
                 done.append((trip, pulled))
-            if pulled or json.dumps(trip.rr_synced_doc_urls or {}, sort_keys=True) != before_marks:
+            if pulled or dropped or json.dumps(trip.rr_synced_doc_urls or {}, sort_keys=True) != before_marks:
                 db.commit()
             if pulled:
                 logger.info(f"[RR Pull] {trip.trip_number}: pulled from RR web: {', '.join(pulled)}")

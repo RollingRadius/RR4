@@ -33,7 +33,7 @@ def save_trip_document(db: Session, *, trip_id, doc_type: str, stage: int, url_p
     if row is None:
         row = TripDocument(id=uuid.uuid4(), trip_id=trip_uuid, doc_type=doc_type, slot=slot, stage=stage)
         db.add(row)
-    else:
+    elif row.url_path:   # a row with only a number gets its first file: nothing is replaced
         db.add(replacement_entry(
             kind='trip', document_id=row.id, owner_ref=str(trip_uuid), doc_type=doc_type,
             old_sha256=row.sha256, old_size_bytes=row.size_bytes, old_uploaded_by=row.uploaded_by,

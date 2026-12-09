@@ -38,7 +38,7 @@ from app.services.rr_sync_service import (RR_DEFAULT_VEHICLE_PROVIDER, _json_hea
 from app.services.driver_link_service import link_driver_to_trip
 from app.services.stage1_document_service import clear_driver_documents
 from app.services import rr_booking_service as bs
-from app.services import rr_change_marks, rr_follow_service, rr_parcel_details, rr_pull_service
+from app.services import rr_change_marks, rr_current_papers, rr_follow_service, rr_parcel_details, rr_pull_service
 from app.utils.phone import normalize_phone
 
 logger = logging.getLogger(__name__)
@@ -742,7 +742,7 @@ async def get_identity_status(
                     "owner_kind": owner[0],
                     "id_name": item["id_name"],
                     "ours_synced": bool(item["front_url"])
-                                   and not any(owner_item_pending(item, synced, owner[0]).values()),
+                                   and not any(owner_item_pending(item, synced).values()),
                     "rr_has_entry": item["id_name"] in rr_entries,
                     "rr_file_id": rr_entries.get(item["id_name"]),
                 })
@@ -1022,6 +1022,7 @@ async def override_identity(
             ok, err = await push(trip, client, token, db)
         if not ok:
             raise HTTPException(status_code=502, detail=err)
+        db.commit()
         return {"success": True, "id_name": body.id_name}
 
     if body.entity_type == "driver":
@@ -1054,6 +1055,7 @@ async def override_identity(
 
     if not ok:
         raise HTTPException(status_code=502, detail=err)
+    db.commit()
 
     return {"success": True, "id_name": body.id_name}
 
@@ -2593,7 +2595,7 @@ async def reassign_driver(
     except Exception:
         pass  # best-effort — known single-worker-process constraint on ws_manager
 
-    return {"success": True, "trip": trip.to_dict()}
+    return {"success": True, "trip": rr_current_papers.trip_dict(db, trip)}
 
 
 # ── Cancel booking / re-book / cancel trip (md/RR_BOOKING_CANCEL_RULES.md) ────
@@ -2743,7 +2745,7 @@ async def cancel_booking(trip_id: str, body: RrCancelBookingRequest, db: Session
     db.commit()
     db.refresh(trip)
     await _notify_booking_change(trip, "Booking cancelled", f"Trip {trip.trip_number}: the truck booking was cancelled.")
-    return {"success": True, "already_cancelled_in_rr": already_cancelled_in_rr, "trip": trip.to_dict()}
+    return {"success": True, "already_cancelled_in_rr": already_cancelled_in_rr, "trip": rr_current_papers.trip_dict(db, trip)}
 
 
 @router.get("/cancelled-providers/{trip_id}", summary="Truck owners whose booking on this trip was cancelled")
@@ -2829,7 +2831,7 @@ async def rebook_truck(trip_id: str, body: RrRebookRequest, db: Session = Depend
     await _pull_from_rr(trip, token, db)   # the new driver's / truck's / owner's papers from RR at once
     db.refresh(trip)
     await _notify_booking_change(trip, "Truck booked", f"Trip {trip.trip_number}: another truck was booked.")
-    return {"success": True, "trip": trip.to_dict()}
+    return {"success": True, "trip": rr_current_papers.trip_dict(db, trip)}
 
 
 # ── Booking settings + Edit vehicle provider (RR web's CSR controls after booking; user 2026-12-01) ──────────────
@@ -3013,7 +3015,7 @@ async def edit_vehicle_provider(trip_id: str, body: RrEditProviderRequest, db: S
     db.refresh(trip)
     await _notify_booking_change(trip, "Vehicle provider changed",
                                  f"Trip {trip.trip_number}: the vehicle provider / booking was edited.")
-    return {"success": True, "trip": trip.to_dict()}
+    return {"success": True, "trip": rr_current_papers.trip_dict(db, trip)}
 
 
 @router.post("/cancel-trip/{trip_id}", summary="Cancel the trip in RR and on our trip (no booked truck)")
@@ -3055,7 +3057,7 @@ async def cancel_trip_rr(trip_id: str, body: RrCancelTripRequest, db: Session = 
     db.commit()
     db.refresh(trip)
     await _notify_booking_change(trip, "Trip cancelled", f"Trip {trip.trip_number} was cancelled.")
-    return {"success": True, "trip": trip.to_dict()}
+    return {"success": True, "trip": rr_current_papers.trip_dict(db, trip)}
 
 
 @router.get("/booking-events/{trip_id}", summary="The trip's booking cancel / re-book / trip cancel history")
@@ -3098,6 +3100,13 @@ def _member_org(current_user: User, db: Session):
     return user_org
 
 
+async def _org_token_or_none(organization, db):
+    try:
+        return await get_org_rr_token(organization, db)
+    except Exception:
+        return None
+
+
 @router.post("/refresh-trip/{trip_id}", summary="Follow RR web's changes to this trip (trip opened)")
 async def refresh_trip_from_rr(trip_id: str, db: Session = Depends(get_db),
                                current_user: User = Depends(get_current_user)):
@@ -3107,7 +3116,7 @@ async def refresh_trip_from_rr(trip_id: str, db: Session = Depends(get_db),
         raise HTTPException(status_code=404, detail="Trip not found")
     applied = await rr_follow_service.follow_org_trips(db, user_org.organization, [trip])
     db.refresh(trip)
-    return {"changed": [kind for _, kind in applied], "trip": trip.to_dict()}
+    return {"changed": [kind for _, kind in applied], "trip": rr_current_papers.trip_dict(db, trip)}
 
 
 @router.post("/refresh-trips", summary="Follow RR web's changes to these trips (dashboard refresh)")
@@ -3235,7 +3244,7 @@ async def post_loading_slip(
         f"rr_file_id={rr_file_id}, status=loading_slip_synced"
     )
 
-    return {"success": True, "rr_file_id": rr_file_id, "local_url": local_url, "trip": trip.to_dict()}
+    return {"success": True, "rr_file_id": rr_file_id, "local_url": local_url, "trip": rr_current_papers.trip_dict(db, trip)}
 
 
 @router.post("/sync/loading-slip-from-local/{trip_id}", summary="Sync LP Worker's loading slip to RR")
@@ -3333,7 +3342,7 @@ async def sync_loading_slip_from_local(
         f"[Loading Slip From Local] {trip.trip_number} -> rr_file_id={rr_file_id}, status=loading_slip_synced"
     )
 
-    return {"success": True, "rr_file_id": rr_file_id, "status": "loading_slip_synced", "trip": trip.to_dict()}
+    return {"success": True, "rr_file_id": rr_file_id, "status": "loading_slip_synced", "trip": rr_current_papers.trip_dict(db, trip)}
 
 
 # ── Quick-add: Vehicle / Company / User directly on RR ───────────────────────
