@@ -3769,26 +3769,35 @@ class _Stage3FormState extends ConsumerState<_Stage3Form> {
 
     final draft = trip.draftData;
     if (draft == null || draft['stage'] != 3) {
-      // No draft — prefill weights from committed trip data when re-editing
+      // No draft — prefill from the trip's saved data. The checklist only once Stage 3 was saved (it is saved
+      // only with every box and "Loading Completed" ticked); the values at any stage, as RR web's values are
+      // pulled and saved before our trip reaches Stage 3 (RR web staff filled them first).
       if (trip.currentStage >= 3) {
-        _emptyTruckWeight.text  = trip.s3EmptyTruckWeightKg  ?? '';
-        _loadedTruckWeight.text = trip.s3LoadedTruckWeightKg ?? '';
-        _emptyWeightUnit.value  = trip.s3EmptyTruckWeightUnit ?? 'kg';
-        _loadedWeightUnit.value = trip.s3LoadedTruckWeightUnit ?? 'kg';
-        if (trip.s3VehicleReachDatetime != null) {
-          _vehicleReachDatetime = DateTime.tryParse(trip.s3VehicleReachDatetime!)?.toLocal();
-        }
-        _ewayBillNumberCtrl.text = trip.s3EwayBillNumber ?? '';
-        if (trip.s3EwayBillIssueDate != null) {
-          _ewayBillIssueDate = DateTime.tryParse(trip.s3EwayBillIssueDate!)?.toLocal();
-        }
-        if (trip.s3EwayBillExpiryDate != null) {
-          _ewayBillExpiryDate = DateTime.tryParse(trip.s3EwayBillExpiryDate!)?.toLocal();
-        }
-        _invoiceNumberCtrl.text = trip.s3InvoiceNumber ?? '';
-        if (trip.s3ActualInvoiceValue != null) {
-          _actualInvoiceValueCtrl.text = trip.s3ActualInvoiceValue!.toStringAsFixed(2);
-        }
+        _driverParked      = trip.s3DriverParked      ?? false;
+        _docsSubmitted     = trip.s3DocsSubmitted     ?? false;
+        _securityVerified  = trip.s3SecurityVerified  ?? false;
+        _driverExitedCabin = trip.s3DriverExitedCabin ?? false;
+        _wheelStoppers     = trip.s3WheelStoppers     ?? false;
+        _safetyGear        = trip.s3SafetyGear        ?? false;
+        _loadingComplete   = true;
+      }
+      _emptyTruckWeight.text  = trip.s3EmptyTruckWeightKg  ?? '';
+      _loadedTruckWeight.text = trip.s3LoadedTruckWeightKg ?? '';
+      _emptyWeightUnit.value  = trip.s3EmptyTruckWeightUnit ?? 'kg';
+      _loadedWeightUnit.value = trip.s3LoadedTruckWeightUnit ?? 'kg';
+      if (trip.s3VehicleReachDatetime != null) {
+        _vehicleReachDatetime = DateTime.tryParse(trip.s3VehicleReachDatetime!)?.toLocal();
+      }
+      _ewayBillNumberCtrl.text = trip.s3EwayBillNumber ?? '';
+      if (trip.s3EwayBillIssueDate != null) {
+        _ewayBillIssueDate = DateTime.tryParse(trip.s3EwayBillIssueDate!)?.toLocal();
+      }
+      if (trip.s3EwayBillExpiryDate != null) {
+        _ewayBillExpiryDate = DateTime.tryParse(trip.s3EwayBillExpiryDate!)?.toLocal();
+      }
+      _invoiceNumberCtrl.text = trip.s3InvoiceNumber ?? '';
+      if (trip.s3ActualInvoiceValue != null) {
+        _actualInvoiceValueCtrl.text = trip.s3ActualInvoiceValue!.toStringAsFixed(2);
       }
       return;
     }
@@ -6419,20 +6428,21 @@ class _Stage4FormState extends ConsumerState<_Stage4Form> {
 
     final draft = trip.draftData;
     if (draft == null || draft['stage'] != 4) {
-      // No draft — prefill from committed trip data when re-editing
+      // No draft — prefill from the trip's saved data: the checklist once Stage 4 was saved, the values at any
+      // stage (RR web's values are pulled and saved before our trip reaches Stage 4).
       if (trip.currentStage >= 4) {
         _truckMoved      = trip.s4TruckMoved       ?? false;
         _securityCheck   = trip.s4SecurityVerified  ?? false;
         _biltyChecked    = trip.s4BiltyChecked      ?? false;
         _weightChecked   = trip.s4WeightChecked     ?? false;
         _materialChecked = trip.s4MaterialChecked   ?? false;
-        if (trip.s4VehicleExitDatetime != null) {
-          _vehicleExitDatetime = DateTime.tryParse(trip.s4VehicleExitDatetime!)?.toLocal();
-        }
-        if (trip.s4BiltyNumber != null) _biltyNumberCtrl.text = trip.s4BiltyNumber!;
-        if (trip.s4BiltyDate != null) {
-          _biltyDate = DateTime.tryParse(trip.s4BiltyDate!)?.toLocal();
-        }
+      }
+      if (trip.s4VehicleExitDatetime != null) {
+        _vehicleExitDatetime = DateTime.tryParse(trip.s4VehicleExitDatetime!)?.toLocal();
+      }
+      if (trip.s4BiltyNumber != null) _biltyNumberCtrl.text = trip.s4BiltyNumber!;
+      if (trip.s4BiltyDate != null) {
+        _biltyDate = DateTime.tryParse(trip.s4BiltyDate!)?.toLocal();
       }
       return;
     }
@@ -7263,18 +7273,17 @@ class _Stage5FormState extends ConsumerState<_Stage5Form> {
 
     final draft = trip.draftData;
     if (draft == null || draft['stage'] != 5) {
-      if (trip.currentStage >= 5) {
-        if (trip.s5HaltingCharge != null) {
-          final hc = trip.s5HaltingCharge!;
-          _haltingChargeCtrl.text =
-              hc % 1 == 0 ? hc.toInt().toString() : hc.toStringAsFixed(2);
-        }
-        if (trip.s5VehicleReachDatetime != null) {
-          _vehicleReachDatetime = DateTime.tryParse(trip.s5VehicleReachDatetime!)?.toLocal();
-        }
-        if (trip.s5UnloadingEndDatetime != null) {
-          _unloadingEndDatetime = DateTime.tryParse(trip.s5UnloadingEndDatetime!)?.toLocal();
-        }
+      // The trip's saved values at any stage: RR web's values are pulled and saved before our trip reaches Stage 5.
+      if (trip.s5HaltingCharge != null) {
+        final hc = trip.s5HaltingCharge!;
+        _haltingChargeCtrl.text =
+            hc % 1 == 0 ? hc.toInt().toString() : hc.toStringAsFixed(2);
+      }
+      if (trip.s5VehicleReachDatetime != null) {
+        _vehicleReachDatetime = DateTime.tryParse(trip.s5VehicleReachDatetime!)?.toLocal();
+      }
+      if (trip.s5UnloadingEndDatetime != null) {
+        _unloadingEndDatetime = DateTime.tryParse(trip.s5UnloadingEndDatetime!)?.toLocal();
       }
       return;
     }

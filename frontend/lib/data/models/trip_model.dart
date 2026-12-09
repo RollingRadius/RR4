@@ -93,6 +93,13 @@ class TripModel {
   final String? s3EwayBillExpiryDate;
   final String? s3InvoiceNumber;
   final double? s3ActualInvoiceValue;
+  // Stage 3 checklist as saved (shown again when a saved Stage 3 is reopened)
+  final bool? s3DriverParked;
+  final bool? s3DocsSubmitted;
+  final bool? s3SecurityVerified;
+  final bool? s3DriverExitedCabin;
+  final bool? s3WheelStoppers;
+  final bool? s3SafetyGear;
 
   // ── Stage 4 fields ───────────────────────────────────────────────────────────
   final bool? s4TruckMoved;
@@ -309,6 +316,12 @@ class TripModel {
     this.s3EwayBillExpiryDate,
     this.s3InvoiceNumber,
     this.s3ActualInvoiceValue,
+    this.s3DriverParked,
+    this.s3DocsSubmitted,
+    this.s3SecurityVerified,
+    this.s3DriverExitedCabin,
+    this.s3WheelStoppers,
+    this.s3SafetyGear,
     this.s4TruckMoved,
     this.s4SecurityVerified,
     this.s4BiltyChecked,
@@ -510,6 +523,12 @@ class TripModel {
       s3EwayBillExpiryDate: json['s3_eway_bill_expiry_date'] as String?,
       s3InvoiceNumber: json['s3_invoice_number'] as String?,
       s3ActualInvoiceValue: (json['s3_actual_invoice_value'] as num?)?.toDouble(),
+      s3DriverParked:      json['s3_driver_parked']       as bool?,
+      s3DocsSubmitted:     json['s3_docs_submitted']      as bool?,
+      s3SecurityVerified:  json['s3_security_verified']   as bool?,
+      s3DriverExitedCabin: json['s3_driver_exited_cabin'] as bool?,
+      s3WheelStoppers:     json['s3_wheel_stoppers']      as bool?,
+      s3SafetyGear:        json['s3_safety_gear']         as bool?,
       s4TruckMoved:       json['s4_truck_moved']       as bool?,
       s4SecurityVerified: json['s4_security_verified'] as bool?,
       s4BiltyChecked:     json['s4_bilty_checked']     as bool?,
