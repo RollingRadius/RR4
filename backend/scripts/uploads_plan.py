@@ -1,7 +1,7 @@
 """Shared planning for moving uploads into the document tables (dev only).
 
 `build_plan` decides, without touching anything, which file becomes which row: every file of a trip becomes that trip's
-own row in trip_documents, with its number and valid-till date. Nothing is merged and no trip is pointed at another trip's
+own row in trip_documents (its number and valid-till date stay in the trip's `trips` columns). Nothing is merged and no trip is pointed at another trip's
 file (user, 2026-12-04; rules at the top of md/TRIP_PAPERS_AND_SERVER_TO_DB_PLAN.md). The dry run reports the plan; the
 copy script applies it.
 """

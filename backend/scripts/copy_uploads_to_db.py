@@ -70,8 +70,9 @@ def row_for(doc, path, users, user_ids_by_name):
         "uploaded_by": uploaded_by, "uploader_username": username, "uploaded_via": "backfill",
         "uploader_ref": ref, "uploaded_at": stamp,
     }
-    row.update(trip_id=doc.trip_id, doc_type=doc.doc_type, slot=doc.slot, stage=doc.stage,
-               number=doc.number or None, expiry_date=doc.expiry)
+    # Only the file: a paper's number and valid-till date stay in the trip's own `trips` columns (migration 118 with
+    # number / date on trip_documents was dropped, 2026-12-05).
+    row.update(trip_id=doc.trip_id, doc_type=doc.doc_type, slot=doc.slot, stage=doc.stage)
     return row
 
 
