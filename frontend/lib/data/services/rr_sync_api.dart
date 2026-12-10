@@ -222,6 +222,22 @@ class RrSyncApi {
     return Map<String, dynamic>.from(resp.data);
   }
 
+  /// GET /api/rr/records/companies — RR web's Companies list: newest first, 10 a page; `q` = start of the name / business
+  /// type / company function, or part of the owner's phone (RR's own get_all_companies search).
+  Future<Map<String, dynamic>> listRrCompanies({String q = '', int page = 1, int perPage = 10}) async {
+    final resp = await _apiService.dio.get('/api/rr/records/companies', queryParameters: {
+      if (q.isNotEmpty) 'q': q,
+      'page': page,
+      'per_page': perPage,
+    });
+    return Map<String, dynamic>.from(resp.data as Map);
+  }
+
+  /// DELETE /api/rr/records/companies/{id}?etag= — RR web's company Delete (soft delete in RR web; CSR or primary owner).
+  Future<void> deleteRrCompany(String companyId, String etag) async {
+    await _apiService.dio.delete('/api/rr/records/companies/$companyId', queryParameters: {'etag': etag});
+  }
+
   /// DELETE /api/rr/records/vehicles/{id} — RR web's vehicle Delete; RR refuses it ("Vehicles can not be deleted", 422 here).
   Future<void> deleteRrVehicle(String vehicleId) async {
     await _apiService.dio.delete('/api/rr/records/vehicles/$vehicleId');

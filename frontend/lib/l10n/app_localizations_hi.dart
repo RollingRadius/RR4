@@ -7318,9 +7318,6 @@ class AppLocalizationsHi extends AppLocalizations {
   String get rrRecordsVehicleHint => 'RC नंबर, कोई भी हिस्सा';
 
   @override
-  String get rrRecordsCompanyHint => 'कंपनी के नाम से खोजें';
-
-  @override
   String get rrRecordsDriverHint => 'नाम या फ़ोन से खोजें';
 
   @override
@@ -7357,6 +7354,55 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String rrVehicleDeleteQuestion(String rc) {
     return 'RR web में वाहन $rc हटाएं?';
+  }
+
+  @override
+  String rrCompaniesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'RR web में $count कंपनियां',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rrCompaniesHint => 'नाम, बिज़नेस टाइप या ओनर का फ़ोन';
+
+  @override
+  String get rrCompaniesNoneMatch => 'इस खोज से RR web में कोई कंपनी नहीं मिली';
+
+  @override
+  String rrCompanyPlaces(String places) {
+    return 'जगहें: $places';
+  }
+
+  @override
+  String rrCompanyWorkers(String workers) {
+    return 'वर्कर: $workers';
+  }
+
+  @override
+  String rrCompanyCreatedBy(String name) {
+    return 'बनाने वाले: $name';
+  }
+
+  @override
+  String rrCompanyCsr(String name) {
+    return 'CSR: $name';
+  }
+
+  @override
+  String rrCompanyDeleteQuestion(String name) {
+    return 'RR web में कंपनी $name हटाएं?';
+  }
+
+  @override
+  String get rrCompanyDeleted => 'कंपनी हटा दी गई';
+
+  @override
+  String rrCompanyCopiedFrom(String name) {
+    return '$name से कॉपी किया: ओनर, हेड ऑफिस शहर और बिज़नेस टाइप। नाम बदलें - RR में नया नाम चाहिए।';
   }
 
   @override

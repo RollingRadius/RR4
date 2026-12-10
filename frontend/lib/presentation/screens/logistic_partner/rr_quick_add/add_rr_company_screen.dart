@@ -63,8 +63,11 @@ TextStyle _inter({double size = 13, FontWeight weight = FontWeight.w400, Color c
 class AddRrCompanyScreen extends ConsumerStatefulWidget {
   /// Optional pre-fill: the name typed in the Companies search that found nothing.
   final String? initialName;
+  /// RR web's Clone (Companies list row menu): a row of GET /api/rr/records/companies. Fills the name, the primary owner,
+  /// the Head Office city and the business type; saved as a brand-new company, so the name must be changed (RR needs it new).
+  final Map<String, dynamic>? cloneFrom;
 
-  const AddRrCompanyScreen({super.key, this.initialName});
+  const AddRrCompanyScreen({super.key, this.initialName, this.cloneFrom});
 
   @override
   ConsumerState<AddRrCompanyScreen> createState() => _AddRrCompanyScreenState();
@@ -91,6 +94,23 @@ class _AddRrCompanyScreenState extends ConsumerState<AddRrCompanyScreen> {
   void initState() {
     super.initState();
     _nameCtrl.text = widget.initialName ?? '';
+    final from = widget.cloneFrom;
+    if (from != null) {
+      _nameCtrl.text = from['name'] as String? ?? '';
+      final owner = from['owner'] as Map?;
+      if (owner != null && owner['user_id'] != null) {
+        _ownerId = owner['user_id'] as String;
+        final phone = (owner['phone'] as String? ?? '').isNotEmpty ? owner['phone'] : owner['username'];
+        _ownerCtrl.text = '${owner['name'] ?? ''} ($phone)';
+      }
+      final city = from['head_office_city'] as Map?;
+      if (city != null && city['city_id'] != null) {
+        _cityId = city['city_id'] as String;
+        _cityCtrl.text = city['name'] as String? ?? '';
+      }
+      final type = from['business_type'] as String?;
+      if (type != null && _businessTypes.contains(type)) _businessType = type;
+    }
     _nameFocus.addListener(() {
       if (!_nameFocus.hasFocus) _checkName();
     });
@@ -199,6 +219,16 @@ class _AddRrCompanyScreenState extends ConsumerState<AddRrCompanyScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(l10n.rrQuickAddCompanyIntro, style: _inter(size: 13)),
+                    if (widget.cloneFrom != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(color: const Color(0xFFFFF4E5), borderRadius: BorderRadius.circular(10)),
+                        child: Text(l10n.rrCompanyCopiedFrom('${widget.cloneFrom!['name'] ?? ''}'),
+                            style: _inter(size: 13, color: const Color(0xFF5C3A00))),
+                      ),
+                    ],
                     const SizedBox(height: 20),
                     RrSearchField<Map<String, dynamic>>(
                       label: l10n.rrQuickAddCompanyOwnerLabel,

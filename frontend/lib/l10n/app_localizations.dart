@@ -13256,12 +13256,6 @@ abstract class AppLocalizations {
   /// **'RC number, any part'**
   String get rrRecordsVehicleHint;
 
-  /// No description provided for @rrRecordsCompanyHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Search by company name'**
-  String get rrRecordsCompanyHint;
-
   /// No description provided for @rrRecordsDriverHint.
   ///
   /// In en, this message translates to:
@@ -13315,6 +13309,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delete vehicle {rc} in RR web?'**
   String rrVehicleDeleteQuestion(String rc);
+
+  /// Count above the Companies list
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 company in RR web} other{{count} companies in RR web}}'**
+  String rrCompaniesCount(int count);
+
+  /// Companies search box (RR's own search: start of name / business type, or owner phone)
+  ///
+  /// In en, this message translates to:
+  /// **'Name, business type or owner\'s phone'**
+  String get rrCompaniesHint;
+
+  /// Companies list: nothing found
+  ///
+  /// In en, this message translates to:
+  /// **'No company in RR web matches this search'**
+  String get rrCompaniesNoneMatch;
+
+  /// Companies row: RR web's Operation Locations
+  ///
+  /// In en, this message translates to:
+  /// **'Places: {places}'**
+  String rrCompanyPlaces(String places);
+
+  /// Companies row: RR web's Workers
+  ///
+  /// In en, this message translates to:
+  /// **'Workers: {workers}'**
+  String rrCompanyWorkers(String workers);
+
+  /// Companies row: RR web's Created By
+  ///
+  /// In en, this message translates to:
+  /// **'Created by: {name}'**
+  String rrCompanyCreatedBy(String name);
+
+  /// Companies row: RR web's CSR
+  ///
+  /// In en, this message translates to:
+  /// **'CSR: {name}'**
+  String rrCompanyCsr(String name);
+
+  /// Delete confirm text under 'Are you sure?'
+  ///
+  /// In en, this message translates to:
+  /// **'Delete company {name} in RR web?'**
+  String rrCompanyDeleteQuestion(String name);
+
+  /// After a company Delete (RR web's own text)
+  ///
+  /// In en, this message translates to:
+  /// **'Company Deleted Successfully'**
+  String get rrCompanyDeleted;
+
+  /// Note on Add Company opened by Clone
+  ///
+  /// In en, this message translates to:
+  /// **'Copied from {name}: owner, Head Office city and business type. Change the name - RR needs a new one.'**
+  String rrCompanyCopiedFrom(String name);
 
   /// No description provided for @rrVehiclesFilters.
   ///

@@ -524,3 +524,105 @@ async def delete_rr_vehicle(vehicle_id: str, current_user: User = Depends(get_cu
     msg = (body.get("_error") or {}).get("message") if isinstance(body.get("_error"), dict) else body.get("_error")
     msg = msg or body.get("message") or body.get("statusText") or (resp.text or "")[:200]
     raise HTTPException(status_code=422, detail=f"RR refused the delete: {msg}")
+
+
+# ── Companies (RR web's Companies list, md/RR_WEB_SCREENS_ALL_OPTIONS.md 2.1, user 2026-12-10) ─────────────────────────────
+# RR web (rrbc-web dashboard/crud/list companies + rest-api findUsingPattern): GET get_all_companies?page&max_results=10
+# &sort=[("_created",-1)]&where={"$or":[name / business_type / company_functions starting with the text]}&embedded=...
+# &match=<the same $or, or {}>. RR's get_all_companies (rrbc-api companies/app.py) uses `match`, sorts newest first itself,
+# also matches the owner's phone (it reads the first $or value), and returns each company with its places + workers + _etag.
+_COMPANY_SEARCH_FIELDS = ("name", "business_type", "company_functions")
+_REGEX_SPECIAL = re.compile(r"([.*+?^${}()|\[\]\\])")
+_COMPANY_EMBED = "{\"created_by\":1,\"csr\":1,\"operation_locations.workers.worker\":1,\"operation_locations.state\":1,\"operation_locations.city\":1}"
+
+
+def _person(p) -> dict | None:
+    if not isinstance(p, dict) or not p.get("_id"):
+        return None
+    return {"user_id": str(p["_id"]), "name": p.get("name") or "",
+            "phone": (p.get("phone") or {}).get("number") or "", "username": p.get("username") or ""}
+
+
+def _company_row(c: dict) -> dict:
+    places, workers, head_city, owner = [], [], None, None
+    for loc in c.get("operation_locations") or []:
+        city, state = loc.get("city") or {}, loc.get("state") or {}
+        if city.get("name"):
+            places.append(city["name"])                 # RR web's "Operation Locations": city, then state, of every place
+        if state.get("name"):
+            places.append(state["name"])
+        if loc.get("location_purpose") == "Head Office" and city.get("_id") and not head_city:
+            head_city = {"city_id": str(city["_id"]), "name": city.get("name") or ""}
+        for w in loc.get("workers") or []:
+            person = _person(w.get("worker"))
+            if person:
+                workers.append({**person, "position": w.get("position") or "", "is_primary": bool(w.get("is_primary"))})
+                if w.get("is_primary") and not owner:
+                    owner = person
+    return {
+        "company_id": str(c.get("_id") or ""), "etag": c.get("_etag") or "", "name": c.get("name") or "",
+        "business_type": c.get("business_type") or "", "source": c.get("source") or "", "created": c.get("_created"),
+        "places": places, "workers": workers, "created_by": _person(c.get("created_by")), "csr": _person(c.get("csr")),
+        "owner": owner or _person(c.get("created_by")), "head_office_city": head_city,
+    }
+
+
+@router.get("/records/companies", summary="RR web's Companies list (newest first, 10 a page, search like RR web's)")
+async def list_rr_companies(
+    q: str = Query("", description="Start of the name / business type / company function, or part of the owner's phone"),
+    page: int = Query(1, ge=1, le=1000),
+    per_page: int = Query(10, ge=5, le=50),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _require_rr_session_role(current_user, db)
+    q = (q or "").strip()[:60]
+    token = await _resolve_org_rr_token("", db, current_user)
+    params = {"page": page, "max_results": per_page, "sort": '[("_created",-1)]', "embedded": _COMPANY_EMBED, "match": "{}"}
+    if q:
+        # RR web puts the typed text into the pattern as it is; escaped here so "(" or "+" cannot break RR's query
+        text = _REGEX_SPECIAL.sub(lambda m: "\\" + m.group(1), q)   # only regex specials escaped; spaces stay as typed
+        cond = [{f: {"$regex": f"^{text}", "$options": "-i"}} for f in _COMPANY_SEARCH_FIELDS]
+        params["where"] = params["match"] = json.dumps({"$or": cond})
+    body = await _rr_get("get_all_companies", token, params)
+    items = [_company_row(c) for c in body.get("_items") or []]
+    total = (body.get("_meta") or {}).get("total")
+    has_more = (page * per_page < total) if isinstance(total, int) else len(items) == per_page
+    return {"items": items, "page": page, "per_page": per_page, "total": total, "has_more": has_more}
+
+
+@router.delete("/records/companies/{company_id}", summary="Delete a company - RR web's Delete (soft delete in RR web)")
+async def delete_rr_company(
+    company_id: str,
+    etag: str = Query(..., min_length=1, description="The company's _etag from the list (RR web sends the row's)"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """RR web's Companies Delete: "Are you sure?" (in the app) -> DELETE companies/{id} with If-Match = the row's _etag.
+    RR allows it for a CSR or the company's primary owner and soft-deletes: companies._deleted = true + a companies_versions
+    record; the company's places and workers stay as they are (checked on RR web test 2026-12-10)."""
+    _require_rr_session_role(current_user, db)
+    _object_id(company_id, "company_id")
+    token = await _resolve_org_rr_token("", db, current_user)
+    try:
+        async with httpx.AsyncClient(verify=settings.RR_SSL_VERIFY, timeout=30) as client:
+            resp = await client.delete(f"{settings.RR_API_BASE}/companies/{company_id}",
+                                       headers={"Authorization": f"Bearer {token}", "If-Match": etag})
+    except Exception as exc:
+        logger.error(f"RR company delete error: {exc}")
+        raise HTTPException(status_code=502, detail="Could not reach RR web - nothing was deleted, try again")
+    if resp.status_code == 401:
+        raise HTTPException(status_code=409, detail="RR login required — ask LP or RR Ops to sign in to RR")
+    if resp.status_code in (200, 204):
+        return {"company_id": company_id, "deleted": True}
+    if resp.status_code == 412:
+        raise HTTPException(status_code=422, detail="This company was changed in RR web a moment ago - reload the list and try again")
+    if resp.status_code == 404:
+        raise HTTPException(status_code=404, detail="This company is not in RR web (already deleted?)")
+    try:
+        body = resp.json()
+    except ValueError:
+        body = {}
+    err = body.get("_error")
+    msg = (err.get("message") if isinstance(err, dict) else err) or body.get("message") or body.get("statusText") or (resp.text or "")[:200]
+    raise HTTPException(status_code=422, detail=f"RR refused the delete: {msg}")
