@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:fleet_management/l10n/app_localizations.dart';
-import 'package:fleet_management/presentation/screens/logistic_partner/rr_quick_add/add_rr_vehicle_screen.dart';
 import 'package:fleet_management/presentation/screens/logistic_partner/rr_records/rr_records_ui.dart';
 import 'package:fleet_management/presentation/widgets/rr_login_dialog.dart';
 import 'package:fleet_management/providers/auth_provider.dart';
@@ -28,8 +27,8 @@ String _num(dynamic v) {
   return '$v';
 }
 
-/// One RR web vehicle, every section RR web's Edit shows (read-only in this step), and "Copy as new vehicle" (RR web's
-/// Clone: the Add form filled with the model, body and travel places; RC and owner left for the new truck).
+/// Edit vehicle (opened from the Vehicles list: a row, or its menu's Edit): one RR web vehicle with every section RR web's
+/// Edit page shows. Clone and Delete are on the list's row menu, like RR web (user 2026-12-10).
 class RrVehicleDetailsScreen extends ConsumerStatefulWidget {
   final String vehicleId;
   final String rcNumber;
@@ -59,12 +58,6 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
     }
   }
 
-  Future<void> _copyAsNew() async {
-    final created = await Navigator.of(context).push<Object?>(
-        MaterialPageRoute(builder: (_) => AddRrVehicleScreen(cloneFrom: _v)));
-    if (created != null && mounted) Navigator.of(context).pop(created);    // back to the list, which shows the new truck
-  }
-
   String _purpose(String? v, AppLocalizations l10n) => switch (v) {
         'Head Office' => l10n.rrVehiclePurposeHeadOffice,
         'Operational Location' => l10n.rrVehiclePurposeOperational,
@@ -81,23 +74,10 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        title: Text(RcPlate.grouped(widget.rcNumber), style: RrTone.title(size: 17, color: Colors.white)),
+        title: Text(l10n.rrVehicleEditTitle, style: RrTone.title(size: 17, color: Colors.white)),
         backgroundColor: RrTone.blue,
         foregroundColor: Colors.white,
       ),
-      bottomNavigationBar: v == null
-          ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: FilledButton.icon(
-                  onPressed: _copyAsNew,
-                  style: FilledButton.styleFrom(backgroundColor: RrTone.orange, padding: const EdgeInsets.symmetric(vertical: 14)),
-                  icon: const Icon(Icons.content_copy_outlined),
-                  label: Text(l10n.rrVehicleCopyAsNew, style: RrTone.title(size: 14, color: Colors.white)),
-                ),
-              ),
-            ),
       body: _error != null
           ? Padding(
               padding: const EdgeInsets.all(24),

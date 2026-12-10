@@ -13250,12 +13250,6 @@ abstract class AppLocalizations {
   /// **'Truck hire'**
   String get rrRecordsTruckHire;
 
-  /// No description provided for @rrRecordsDrivers.
-  ///
-  /// In en, this message translates to:
-  /// **'Drivers'**
-  String get rrRecordsDrivers;
-
   /// No description provided for @rrRecordsVehicleHint.
   ///
   /// In en, this message translates to:
@@ -13304,11 +13298,23 @@ abstract class AppLocalizations {
   /// **'Owner: {name}'**
   String rrRecordsOwner(String name);
 
-  /// No description provided for @rrRecordsPhoneInFull.
+  /// Row menu on the RR records lists: RR web's Clone (opens Add filled from this record)
   ///
   /// In en, this message translates to:
-  /// **'Phone numbers match only in full (10 digits)'**
-  String get rrRecordsPhoneInFull;
+  /// **'Clone'**
+  String get rrRecordsClone;
+
+  /// Title of the page opened by a vehicle row / its Edit
+  ///
+  /// In en, this message translates to:
+  /// **'Edit vehicle'**
+  String get rrVehicleEditTitle;
+
+  /// Delete confirm text under RR web's 'Are you sure?'
+  ///
+  /// In en, this message translates to:
+  /// **'Delete vehicle {rc} in RR web?'**
+  String rrVehicleDeleteQuestion(String rc);
 
   /// No description provided for @rrVehiclesFilters.
   ///
@@ -13387,12 +13393,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Load more'**
   String get rrVehiclesLoadMoreNoTotal;
-
-  /// No description provided for @rrVehicleCopyAsNew.
-  ///
-  /// In en, this message translates to:
-  /// **'Copy as new vehicle'**
-  String get rrVehicleCopyAsNew;
 
   /// No description provided for @rrVehicleLoadFailed.
   ///

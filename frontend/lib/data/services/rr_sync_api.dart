@@ -222,6 +222,11 @@ class RrSyncApi {
     return Map<String, dynamic>.from(resp.data);
   }
 
+  /// DELETE /api/rr/records/vehicles/{id} — RR web's vehicle Delete; RR refuses it ("Vehicles can not be deleted", 422 here).
+  Future<void> deleteRrVehicle(String vehicleId) async {
+    await _apiService.dio.delete('/api/rr/records/vehicles/$vehicleId');
+  }
+
   /// GET /api/rr/companies/name-check?name= — RR web's Add company check: is a company with this name (any case) in RR?
   /// Returns {available: bool, existing: {company_id, name, source} | null}.
   Future<Map<String, dynamic>> checkRrCompanyName(String name) async {

@@ -499,3 +499,28 @@ async def edit_vehicle_insurance(
                  "expiry_date": _expiry_as_rr_web(expiry_date), "main_declared_value": main_declared_value,
                  "currency": currency, "photos": photos}
     return await _save(vehicle_id, token, now, {"insurance": insurance}, "the insurance", current_user, db)
+
+
+@router.delete("/records/vehicles/{vehicle_id}", summary="Delete a vehicle - RR web's Delete (RR refuses it: 'Vehicles can not be deleted')")
+async def delete_rr_vehicle(vehicle_id: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """RR web's Vehicles Delete (md/RR_WEB_SCREENS_ALL_OPTIONS.md 1.5): "Are You Sure?" (in the app) -> DELETE vehicles/{id}.
+    RR's hook refuses every vehicle delete (400 "Vehicles can not be deleted", nothing written); its answer is passed on."""
+    token, now = await _edit_context(vehicle_id, current_user, db)
+    try:
+        async with httpx.AsyncClient(verify=settings.RR_SSL_VERIFY, timeout=30) as client:
+            resp = await client.delete(f"{settings.RR_API_BASE}/vehicles/{vehicle_id}",
+                                       headers={"Authorization": f"Bearer {token}", "If-Match": now.get("_etag") or ""})
+    except Exception as exc:
+        logger.error(f"RR vehicle delete error: {exc}")
+        raise HTTPException(status_code=502, detail="Could not reach RR web - nothing was deleted, try again")
+    if resp.status_code == 401:
+        raise HTTPException(status_code=409, detail="RR login required — ask LP or RR Ops to sign in to RR")
+    if resp.status_code in (200, 204):
+        return {"vehicle_id": vehicle_id, "deleted": True}
+    try:
+        body = resp.json()
+    except ValueError:
+        body = {}
+    msg = (body.get("_error") or {}).get("message") if isinstance(body.get("_error"), dict) else body.get("_error")
+    msg = msg or body.get("message") or body.get("statusText") or (resp.text or "")[:200]
+    raise HTTPException(status_code=422, detail=f"RR refused the delete: {msg}")

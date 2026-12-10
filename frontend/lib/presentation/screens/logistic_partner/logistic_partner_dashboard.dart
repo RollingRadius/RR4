@@ -4151,11 +4151,11 @@ class _AppDrawer extends ConsumerWidget {
                   },
                 ),
                 _DrawerActionTile(
-                  icon: Icons.badge_outlined,
-                  label: l10n.rrRecordsDrivers,
+                  icon: Icons.person_add_alt_outlined,
+                  label: l10n.lpDashAddDriver,
                   onTap: () {
                     Navigator.pop(context);
-                    context.push('/rr/drivers');
+                    context.push('/rr/add-user');
                   },
                 ),
                 Padding(

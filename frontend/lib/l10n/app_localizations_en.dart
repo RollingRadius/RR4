@@ -7342,9 +7342,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rrRecordsTruckHire => 'Truck hire';
 
   @override
-  String get rrRecordsDrivers => 'Drivers';
-
-  @override
   String get rrRecordsVehicleHint => 'RC number, any part';
 
   @override
@@ -7379,8 +7376,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get rrRecordsPhoneInFull =>
-      'Phone numbers match only in full (10 digits)';
+  String get rrRecordsClone => 'Clone';
+
+  @override
+  String get rrVehicleEditTitle => 'Edit vehicle';
+
+  @override
+  String rrVehicleDeleteQuestion(String rc) {
+    return 'Delete vehicle $rc in RR web?';
+  }
 
   @override
   String get rrVehiclesFilters => 'Filters';
@@ -7430,9 +7434,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rrVehiclesLoadMoreNoTotal => 'Load more';
-
-  @override
-  String get rrVehicleCopyAsNew => 'Copy as new vehicle';
 
   @override
   String rrVehicleLoadFailed(String reason) {

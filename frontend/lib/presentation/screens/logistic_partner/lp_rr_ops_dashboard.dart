@@ -1095,11 +1095,11 @@ class _RrOpsDrawer extends ConsumerWidget {
                     },
                   ),
                   _RrOpsDrawerTile(
-                    icon: Icons.badge_outlined,
-                    label: l10n.rrRecordsDrivers,
+                    icon: Icons.person_add_alt_outlined,
+                    label: l10n.lpOpsAddDriver,
                     onTap: () {
                       Navigator.pop(context);
-                      context.push('/rr/drivers');
+                      context.push('/rr/add-user');
                     },
                   ),
                 ],

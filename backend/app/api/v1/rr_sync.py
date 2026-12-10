@@ -7,6 +7,8 @@ All endpoints require authentication — RR details are never exposed to the cli
 import json
 import logging
 import re
+import string
+import secrets
 import unicodedata
 import uuid
 from datetime import datetime, timezone
@@ -3808,10 +3810,14 @@ async def create_rr_user(
     if not token:
         raise HTTPException(status_code=409, detail="RR login required — ask LP or RR Ops to sign in to RR")
 
+    # Exactly RR web's Add driver (rrbc-web page-util/add-user userPayload): trimmed name, phone, a random 6-character
+    # password, email "" and user_type Driver. The random password matters: RR's login also accepts the stored text as is,
+    # so an empty password let anyone sign in to RR with only the driver's phone number (found 2026-12-10).
     payload = {
+        "name": body.name.strip(),
         "phone": {"country_phone_code": "91", "number": body.phone},
-        "name": body.name,
-        "password": "",
+        "password": "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(6)),
+        "email": "",
         # Tags this user as a driver on RR from creation, independent of any
         # trip assignment — lets /users/search filter to drivers only.
         "user_type": "Driver",

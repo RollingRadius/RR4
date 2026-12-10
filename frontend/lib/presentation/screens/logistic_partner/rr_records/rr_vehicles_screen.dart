@@ -42,8 +42,9 @@ class RrVehicleFilters {
       );
 }
 
-/// Vehicles (RR records, step 2): RR web's vehicles newest first; search by any part of the RC; RR web's Find filters in a
-/// sheet, shown as removable chips; tap a row for its details (and Copy as new vehicle); Add vehicle behind the orange button.
+/// Vehicles (RR records): RR web's Vehicles list on one screen, like RR web (user 2026-12-10): newest first; Find = any part
+/// of the RC + RR web's Find filters (sheet, removable chips); Add vehicle at the top; every row has a menu with Edit, Clone
+/// and Delete (RR web's toolbar actions). A row tap = Edit.
 class RrVehiclesScreen extends ConsumerStatefulWidget {
   const RrVehiclesScreen({super.key});
 
@@ -137,11 +138,56 @@ class _RrVehiclesScreenState extends ConsumerState<RrVehiclesScreen> {
     if (created != null && mounted) _reload();
   }
 
-  Future<void> _open(Map<String, dynamic> v) async {
-    final changed = await Navigator.of(context).push<Object?>(MaterialPageRoute(
+  Future<void> _edit(Map<String, dynamic> v) async {
+    await Navigator.of(context).push<Object?>(MaterialPageRoute(
         builder: (_) => RrVehicleDetailsScreen(vehicleId: v['vehicle_id'] as String, rcNumber: v['rc_number'] as String? ?? '')));
-    if (changed != null && mounted) _reload();       // a copy was saved as a new vehicle
+    if (mounted) _reload();                          // show what was changed
   }
+
+  /// RR web's Clone: the Add form filled from this truck (model, body, travel places); RC and owner left for the new truck.
+  Future<void> _clone(Map<String, dynamic> v) async {
+    final Map<String, dynamic> full;
+    try {
+      full = await runRrAction(context, ref, () => ref.read(rrSyncApiProvider).getRrVehicle(v['vehicle_id'] as String));
+    } catch (e) {
+      if (mounted) _say(ref.read(apiServiceProvider).handleError(e), error: true);
+      return;
+    }
+    if (!mounted) return;
+    final created = await Navigator.of(context).push<Object?>(MaterialPageRoute(builder: (_) => AddRrVehicleScreen(cloneFrom: full)));
+    if (created != null && mounted) _reload();
+  }
+
+  /// RR web's Delete: "Are you sure?" -> DELETE vehicles/{id}. RR refuses every vehicle delete; its answer is shown.
+  Future<void> _delete(Map<String, dynamic> v) async {
+    final l10n = AppLocalizations.of(context);
+    final rc = RcPlate.grouped(v['rc_number'] as String? ?? '');
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.bookingAreYouSure),
+        content: Text(l10n.rrVehicleDeleteQuestion(rc)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.commonCancel)),
+          TextButton(onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l10n.commonDelete, style: const TextStyle(color: RrTone.error))),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    try {
+      await runRrAction(context, ref, () => ref.read(rrSyncApiProvider).deleteRrVehicle(v['vehicle_id'] as String));
+      if (mounted) _reload();
+    } catch (e) {
+      if (mounted) _say(ref.read(apiServiceProvider).handleError(e), error: true);
+    }
+  }
+
+  void _say(String text, {bool error = false}) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(text),
+        backgroundColor: error ? RrTone.error : null,
+        behavior: SnackBarBehavior.floating,
+      ));
 
   @override
   Widget build(BuildContext context) {
@@ -152,13 +198,6 @@ class _RrVehiclesScreenState extends ConsumerState<RrVehiclesScreen> {
         title: Text(l10n.rrRecordsVehicles, style: RrTone.title(size: 17, color: Colors.white)),
         backgroundColor: RrTone.blue,
         foregroundColor: Colors.white,
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _add,
-        backgroundColor: RrTone.orange,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.local_shipping_outlined),
-        label: Text(l10n.lpDashAddVehicle, style: RrTone.title(size: 14, color: Colors.white)),
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -217,6 +256,19 @@ class _RrVehiclesScreenState extends ConsumerState<RrVehiclesScreen> {
           const SizedBox(height: 8),
           Wrap(spacing: 6, runSpacing: 6, children: chips),
         ],
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerRight,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: FilledButton.icon(
+              onPressed: _add,
+              style: FilledButton.styleFrom(backgroundColor: RrTone.orange, visualDensity: VisualDensity.compact),
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(l10n.lpDashAddVehicle, style: RrTone.title(size: 13.5, color: Colors.white)),
+            ),
+          ),
+        ),
       ]),
     );
   }
@@ -251,7 +303,7 @@ class _RrVehiclesScreenState extends ConsumerState<RrVehiclesScreen> {
       ]);
     }
     return ListView.separated(
-      padding: const EdgeInsets.only(bottom: 96),
+      padding: const EdgeInsets.only(bottom: 24),
       itemCount: _items.length + 2,
       separatorBuilder: (_, i) => i == 0 || i >= _items.length
           ? const SizedBox.shrink()
@@ -276,9 +328,9 @@ class _RrVehiclesScreenState extends ConsumerState<RrVehiclesScreen> {
     final places = (v['travel_places'] as List? ?? []).join(', ');
     final model = (v['model'] as String? ?? '').trim();
     return InkWell(
-      onTap: () => _open(v),
+      onTap: () => _edit(v),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: const EdgeInsets.fromLTRB(16, 14, 0, 14),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           RcPlate(v['rc_number'] as String? ?? ''),
           const SizedBox(width: 14),
@@ -298,6 +350,15 @@ class _RrVehiclesScreenState extends ConsumerState<RrVehiclesScreen> {
                 Text(places, style: RrTone.body(size: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
               ],
             ]),
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert, color: RrTone.slate),
+            onSelected: (a) => switch (a) { 'edit' => _edit(v), 'clone' => _clone(v), _ => _delete(v) },
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'edit', child: Text(l10n.commonEdit)),
+              PopupMenuItem(value: 'clone', child: Text(l10n.rrRecordsClone)),
+              PopupMenuItem(value: 'delete', child: Text(l10n.commonDelete, style: const TextStyle(color: RrTone.error))),
+            ],
           ),
         ]),
       ),

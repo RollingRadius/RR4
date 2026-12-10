@@ -79,8 +79,6 @@ class RrRecordSearchScreen extends ConsumerStatefulWidget {
   final Widget Function(String query) addScreen;
   /// RR's search returns at most this many; the screen says so when the list is full.
   final int? maxResults;
-  /// Optional line under the search box for the current query (e.g. "phones match only in full").
-  final String? Function(String query, AppLocalizations l10n)? queryNote;
 
   const RrRecordSearchScreen({
     super.key,
@@ -95,7 +93,6 @@ class RrRecordSearchScreen extends ConsumerStatefulWidget {
     this.keyboardType = TextInputType.text,
     this.capitalization = TextCapitalization.none,
     this.maxResults,
-    this.queryNote,
   });
 
   @override
@@ -153,7 +150,6 @@ class _RrRecordSearchScreenState extends ConsumerState<RrRecordSearchScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final note = widget.queryNote?.call(_ctrl.text.trim(), l10n);
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -190,10 +186,6 @@ class _RrRecordSearchScreenState extends ConsumerState<RrRecordSearchScreen> {
                   onClear: _ctrl.text.isEmpty ? null : () { _ctrl.clear(); _onChanged(''); },
                 ),
               ),
-              if (note != null) ...[
-                const SizedBox(height: 6),
-                Text(note, style: RrTone.body(size: 12)),
-              ],
             ]),
           ),
           if (_loading) const LinearProgressIndicator(minHeight: 2, color: RrTone.blue, backgroundColor: RrTone.paper),

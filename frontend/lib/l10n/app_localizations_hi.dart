@@ -7315,9 +7315,6 @@ class AppLocalizationsHi extends AppLocalizations {
   String get rrRecordsTruckHire => 'ट्रक हायर';
 
   @override
-  String get rrRecordsDrivers => 'चालक';
-
-  @override
   String get rrRecordsVehicleHint => 'RC नंबर, कोई भी हिस्सा';
 
   @override
@@ -7352,8 +7349,15 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
-  String get rrRecordsPhoneInFull =>
-      'फ़ोन नंबर पूरा (10 अंक) लिखने पर ही मिलता है';
+  String get rrRecordsClone => 'क्लोन करें';
+
+  @override
+  String get rrVehicleEditTitle => 'वाहन एडिट करें';
+
+  @override
+  String rrVehicleDeleteQuestion(String rc) {
+    return 'RR web में वाहन $rc हटाएं?';
+  }
 
   @override
   String get rrVehiclesFilters => 'फ़िल्टर';
@@ -7402,9 +7406,6 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get rrVehiclesLoadMoreNoTotal => 'और दिखाएं';
-
-  @override
-  String get rrVehicleCopyAsNew => 'नए वाहन के लिए कॉपी करें';
 
   @override
   String rrVehicleLoadFailed(String reason) {
