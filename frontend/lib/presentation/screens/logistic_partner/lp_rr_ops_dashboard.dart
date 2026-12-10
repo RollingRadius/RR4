@@ -1063,39 +1063,31 @@ class _RrOpsDrawer extends ConsumerWidget {
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 12, 16, 6),
-                    child: Text(l10n.lpOpsQuickAdd,
+                    child: Text(l10n.rrRecordsSection,
                         style: _inter(
                             size: 10.5, weight: FontWeight.w700, color: _secondary)
                             .copyWith(letterSpacing: 0.6)),
                   ),
                   _RrOpsDrawerTile(
                     icon: Icons.local_shipping_outlined,
-                    label: l10n.lpOpsAddVehicle,
+                    label: l10n.rrRecordsVehicles,
                     onTap: () {
                       Navigator.pop(context);
-                      context.push('/rr/add-vehicle');
+                      context.push('/rr/vehicles');
                     },
                   ),
                   _RrOpsDrawerTile(
                     icon: Icons.apartment_outlined,
-                    label: l10n.lpOpsAddCompany,
+                    label: l10n.rrRecordsCompanies,
                     color: _rrOrange,
                     onTap: () {
                       Navigator.pop(context);
-                      context.push('/rr/add-company');
+                      context.push('/rr/companies');
                     },
                   ),
                   _RrOpsDrawerTile(
-                    icon: Icons.person_add_alt_outlined,
-                    label: l10n.lpOpsAddDriver,
-                    onTap: () {
-                      Navigator.pop(context);
-                      context.push('/rr/add-user');
-                    },
-                  ),
-                  _RrOpsDrawerTile(
-                    icon: Icons.assignment_turned_in_outlined,
-                    label: l10n.lpOpsHireRequests,
+                    icon: Icons.storefront_outlined,
+                    label: l10n.rrRecordsTruckHire,
                     color: _rrOrange,
                     onTap: () {
                       Navigator.pop(context);
@@ -1103,11 +1095,11 @@ class _RrOpsDrawer extends ConsumerWidget {
                     },
                   ),
                   _RrOpsDrawerTile(
-                    icon: Icons.storefront_outlined,
-                    label: l10n.lpOpsHireTruck,
+                    icon: Icons.badge_outlined,
+                    label: l10n.rrRecordsDrivers,
                     onTap: () {
                       Navigator.pop(context);
-                      context.push('/rr/add-market-vehicle');
+                      context.push('/rr/drivers');
                     },
                   ),
                 ],

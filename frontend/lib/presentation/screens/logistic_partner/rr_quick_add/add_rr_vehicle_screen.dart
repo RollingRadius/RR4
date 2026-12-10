@@ -38,7 +38,15 @@ class _TravelLocationRow {
 /// -> RC -> body (type, wheels, capacity + unit, axle, length, height) -> travel locations. Writes straight to RR, no
 /// local RR4 row.
 class AddRrVehicleScreen extends ConsumerStatefulWidget {
-  const AddRrVehicleScreen({super.key});
+  /// Optional pre-fill: the RC typed in the Vehicles search that found nothing.
+  final String? initialRc;
+
+  /// "Copy as new vehicle" (RR web's Clone, md/RR_WEB_SCREENS_ALL_OPTIONS.md 1.3): a vehicle's details
+  /// (GET /api/rr/records/vehicles/{id}). Copied: model, body, travel places. Left empty: RC and owner, which the new truck
+  /// needs its own of (RR web copies the RC too, and RR then refuses it as a duplicate).
+  final Map<String, dynamic>? cloneFrom;
+
+  const AddRrVehicleScreen({super.key, this.initialRc, this.cloneFrom});
 
   @override
   ConsumerState<AddRrVehicleScreen> createState() => _AddRrVehicleScreenState();
@@ -77,7 +85,54 @@ class _AddRrVehicleScreenState extends ConsumerState<AddRrVehicleScreen> {
   @override
   void initState() {
     super.initState();
+    _rcCtrl.text = (widget.initialRc ?? '').toUpperCase();
+    final from = widget.cloneFrom;
+    if (from != null) _copyFrom(from);
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadLists());
+  }
+
+  void _copyFrom(Map<String, dynamic> from) {
+    final model = (from['engine'] as Map?)?['model'] as Map?;
+    if (model != null && (model['id'] as String? ?? '').isNotEmpty) {
+      _engineModelId = model['id'] as String;
+      _engineModelCtrl.text = model['name'] as String? ?? '';
+    }
+    final body = from['body'] as Map? ?? {};
+    String numText(dynamic v) => v is num ? (v == v.roundToDouble() ? '${v.round()}' : '$v') : '';
+    _bodyType = body['body_type'] as String?;
+    if (_bodyType != null) _bodyTypes = [_bodyType!];          // RR's value is kept even before RR's list arrives
+    final wheels = body['number_of_wheels'];
+    _wheels = wheels is int && _wheelOptions.contains(wheels) ? wheels : null;
+    final axle = body['axle_type'] as String?;
+    _axle = _axleTypes.contains(axle) ? axle : null;
+    final unit = body['capacity_unit'] as String?;
+    if (unit != null && unit.isNotEmpty) {
+      _capacityUnit = unit;
+      if (!_capacityUnits.contains(unit)) _capacityUnits = [..._capacityUnits, unit];
+    }
+    _capacityCtrl.text = numText(body['carrying_capacity']);
+    _lengthCtrl.text = numText(body['body_length_in_feet']);
+    _heightCtrl.text = numText(body['body_height_in_feet']);
+    final rows = <_TravelLocationRow>[];
+    for (final t in (from['travel_locations'] as List? ?? []).cast<Map>()) {
+      final type = t['location_type'] as String?;
+      if (!_locationTypes.contains(type)) continue;
+      final place = (type == 'City' ? t['city'] : t['state']) as Map?;
+      final row = _TravelLocationRow()
+        ..type = type
+        ..purpose = _purposes.contains(t['location_purpose']) ? t['location_purpose'] as String : null
+        ..placeId = place?['id'] as String?;
+      row.placeCtrl.text = place?['name'] as String? ?? '';
+      rows.add(row);
+    }
+    if (rows.isNotEmpty) {
+      for (final r in _locations) {
+        r.placeCtrl.dispose();
+      }
+      _locations
+        ..clear()
+        ..addAll(rows);
+    }
   }
 
   Future<void> _loadLists() async {
@@ -87,10 +142,12 @@ class _AddRrVehicleScreenState extends ConsumerState<AddRrVehicleScreen> {
       final units = await api.getRrEnum('BodyCapacityUnit');
       if (!mounted) return;
       setState(() {
-        _bodyTypes = types;
+        // A copied vehicle keeps its own body type and unit even if RR's list no longer has them.
+        _bodyTypes = [...types, if (_bodyType != null && !types.contains(_bodyType)) _bodyType!];
         if (units.isNotEmpty) {
-          _capacityUnits = units;
-          _capacityUnit = units.contains('KG') ? 'KG' : units.first;
+          final keep = widget.cloneFrom != null && _capacityUnit != null && units.contains(_capacityUnit);
+          _capacityUnits = [...units, if (_capacityUnit != null && !units.contains(_capacityUnit)) _capacityUnit!];
+          if (!keep && widget.cloneFrom == null) _capacityUnit = units.contains('KG') ? 'KG' : units.first;
         }
       });
     } catch (_) {
@@ -324,6 +381,16 @@ class _AddRrVehicleScreenState extends ConsumerState<AddRrVehicleScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(l10n.rrQuickAddVehicleIntro, style: _inter(size: 13)),
+              if (widget.cloneFrom != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: const Color(0xFFFFF4E5), borderRadius: BorderRadius.circular(10)),
+                  child: Text(l10n.rrVehicleCopiedFrom('${widget.cloneFrom!['rc_number'] ?? ''}'),
+                      style: _inter(size: 13, color: const Color(0xFF5C3A00))),
+                ),
+              ],
               const SizedBox(height: 20),
               RrSearchField<Map<String, dynamic>>(
                 label: l10n.rrQuickAddOwnerPhoneLabel,

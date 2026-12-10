@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'package:fleet_management/l10n/app_localizations.dart';
+import 'package:fleet_management/presentation/screens/logistic_partner/rr_quick_add/add_market_vehicle_screen.dart';
 import 'package:fleet_management/presentation/widgets/rr_login_dialog.dart';
 import 'package:fleet_management/providers/rr_sync_provider.dart';
 
@@ -202,6 +203,17 @@ class _VehicleHireRequestsScreenState extends ConsumerState<VehicleHireRequestsS
         title: Text(l10n.rrQuickAddHireTitle, style: _manrope(size: 17, color: Colors.white)),
         backgroundColor: _rrBlue,
       ),
+      // Truck hire screen (RR records): hiring a truck lives beside the hire list; the list reloads on return.
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () async {
+          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AddMarketVehicleScreen()));
+          if (mounted) _load();
+        },
+        backgroundColor: const Color(0xFFFF6B00),
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.storefront_outlined),
+        label: Text(l10n.lpDashHireTruck, style: _manrope(size: 14, color: Colors.white)),
+      ),
       body: Column(
         children: [
           SingleChildScrollView(
@@ -232,7 +244,7 @@ class _VehicleHireRequestsScreenState extends ConsumerState<VehicleHireRequestsS
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.separated(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),   // room above the Hire Truck button
         itemCount: _items.length,
         separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (context, i) {

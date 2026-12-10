@@ -237,7 +237,7 @@ from app.api.v1 import (
     auth, company, driver, user, organization, reports, capabilities,
     custom_roles, templates, vehicles, profile, roles, organization_management,
     tracking, expenses, invoices, payments, budgets, branding, loads, trips,
-    notifications, workers, rr_sync, receiving_documents, uploads,
+    notifications, workers, rr_sync, rr_records, receiving_documents, uploads,
 )
 
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
@@ -265,6 +265,7 @@ app.include_router(loads.router, prefix="/api/loads", tags=["Loads"])
 app.include_router(trips.router, prefix="/api", tags=["Trips"])
 app.include_router(workers.router, prefix="/api", tags=["Workers"])
 app.include_router(rr_sync.router, prefix="/api/rr", tags=["RR Sync"])
+app.include_router(rr_records.router, prefix="/api/rr", tags=["RR Records"])
 app.include_router(receiving_documents.router, prefix="/api", tags=["Receiving Documents"])
 # Notifications — prefix="" so the router's own full paths (/ws/notifications,
 # /api/notifications, etc.) are used unchanged.

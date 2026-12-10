@@ -25,6 +25,9 @@ import 'package:fleet_management/presentation/screens/logistic_partner/rr_quick_
 import 'package:fleet_management/presentation/screens/logistic_partner/rr_quick_add/add_rr_user_screen.dart';
 import 'package:fleet_management/presentation/screens/logistic_partner/rr_quick_add/vehicle_hire_requests_screen.dart';
 import 'package:fleet_management/presentation/screens/logistic_partner/rr_quick_add/add_market_vehicle_screen.dart';
+import 'package:fleet_management/presentation/screens/logistic_partner/rr_records/rr_companies_screen.dart';
+import 'package:fleet_management/presentation/screens/logistic_partner/rr_records/rr_drivers_screen.dart';
+import 'package:fleet_management/presentation/screens/logistic_partner/rr_records/rr_vehicles_screen.dart';
 import 'package:fleet_management/presentation/screens/drivers/drivers_list_screen.dart';
 import 'package:fleet_management/presentation/screens/drivers/driver_management_screen.dart';
 import 'package:fleet_management/presentation/screens/drivers/driver_dashboard_screen.dart';
@@ -363,6 +366,35 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
 
+      // RR records (side menu, 2026-12-10): Vehicles / Companies / Drivers open to a search with the Add form inside;
+      // Truck hire = /rr/vehicle-hire-requests (hire list + Hire Truck). The add routes below stay for direct links.
+      GoRoute(
+        path: '/rr/vehicles',
+        name: 'rr-vehicles',
+        redirect: (context, state) => lpOrRrOpsOnly(context, state),
+        pageBuilder: (context, state) => MaterialPage(
+          key: state.pageKey,
+          child: const RrVehiclesScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/rr/companies',
+        name: 'rr-companies',
+        redirect: (context, state) => lpOrRrOpsOnly(context, state),
+        pageBuilder: (context, state) => MaterialPage(
+          key: state.pageKey,
+          child: const RrCompaniesScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/rr/drivers',
+        name: 'rr-drivers',
+        redirect: (context, state) => lpOrRrOpsOnly(context, state),
+        pageBuilder: (context, state) => MaterialPage(
+          key: state.pageKey,
+          child: const RrDriversScreen(),
+        ),
+      ),
       // RR quick-add sidebar shortcuts (LP + RR-ops) — write straight to RR,
       // no local RR4 database row, mirroring rr_kanpur's Add Vehicle/Company/User.
       GoRoute(

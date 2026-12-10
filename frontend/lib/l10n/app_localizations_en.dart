@@ -3829,6 +3829,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rrQuickAddCompanyNameRequired => 'Company name is required';
 
   @override
+  String get rrCompanyNameAvailable => 'Name Available';
+
+  @override
+  String get rrCompanyNameNotUnique => 'Company Name Is Not Unique';
+
+  @override
   String get rrQuickAddCompanyOptional => 'Company (optional)';
 
   @override
@@ -7322,4 +7328,204 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get editProviderSaved => 'Vehicle provider updated in RR';
+
+  @override
+  String get rrRecordsSection => 'RR records';
+
+  @override
+  String get rrRecordsVehicles => 'Vehicles';
+
+  @override
+  String get rrRecordsCompanies => 'Companies';
+
+  @override
+  String get rrRecordsTruckHire => 'Truck hire';
+
+  @override
+  String get rrRecordsDrivers => 'Drivers';
+
+  @override
+  String get rrRecordsVehicleHint => 'RC number, any part';
+
+  @override
+  String get rrRecordsCompanyHint => 'Search by company name';
+
+  @override
+  String get rrRecordsDriverHint => 'Search by name or phone';
+
+  @override
+  String rrRecordsTypeMore(int count) {
+    return 'Type at least $count characters to search RR web';
+  }
+
+  @override
+  String rrRecordsNoMatch(String query) {
+    return 'Nothing in RR web matches \"$query\"';
+  }
+
+  @override
+  String rrRecordsSearchFailed(String reason) {
+    return 'Search didn\'t work: $reason';
+  }
+
+  @override
+  String rrRecordsFirstResults(int count) {
+    return 'RR web shows the first $count matches. Type more to narrow it down.';
+  }
+
+  @override
+  String rrRecordsOwner(String name) {
+    return 'Owner: $name';
+  }
+
+  @override
+  String get rrRecordsPhoneInFull =>
+      'Phone numbers match only in full (10 digits)';
+
+  @override
+  String get rrVehiclesFilters => 'Filters';
+
+  @override
+  String get rrVehiclesFilterState => 'Travel state';
+
+  @override
+  String get rrVehiclesFilterCity => 'Travel city';
+
+  @override
+  String get rrVehiclesFilterCompany => 'Owner company';
+
+  @override
+  String get rrVehiclesFilterOwner => 'Owner (person)';
+
+  @override
+  String get rrVehiclesFilterVerification => 'Verification';
+
+  @override
+  String get rrVehiclesAny => 'Any';
+
+  @override
+  String get rrVehiclesClearFilters => 'Clear filters';
+
+  @override
+  String get rrVehiclesShow => 'Show vehicles';
+
+  @override
+  String get rrVehiclesNoneMatch => 'No vehicle in RR web matches this search';
+
+  @override
+  String rrVehiclesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count vehicles in RR web',
+      one: '1 vehicle in RR web',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rrVehiclesLoadMore(int shown, int total) {
+    return 'Load more ($shown of $total)';
+  }
+
+  @override
+  String get rrVehiclesLoadMoreNoTotal => 'Load more';
+
+  @override
+  String get rrVehicleCopyAsNew => 'Copy as new vehicle';
+
+  @override
+  String rrVehicleLoadFailed(String reason) {
+    return 'Couldn\'t load this vehicle: $reason';
+  }
+
+  @override
+  String get rrVehicleNone => 'None in RR web';
+
+  @override
+  String rrVehicleAddedOn(String date) {
+    return 'Added on $date';
+  }
+
+  @override
+  String get rrVehicleSectionOwner => 'Owner';
+
+  @override
+  String get rrVehicleOwnerPerson => 'Person';
+
+  @override
+  String get rrVehicleCompany => 'Company';
+
+  @override
+  String get rrVehicleOwnTruck => 'None (owner\'s own truck)';
+
+  @override
+  String get rrVehicleSectionBody => 'Body';
+
+  @override
+  String get rrVehicleBodyType => 'Body type';
+
+  @override
+  String get rrVehicleLengthFt => 'Length (ft)';
+
+  @override
+  String get rrVehicleHeightFt => 'Height (ft)';
+
+  @override
+  String get rrVehicleSectionEngine => 'Engine';
+
+  @override
+  String get rrVehicleModel => 'Model';
+
+  @override
+  String get rrVehicleEngineNumber => 'Engine number';
+
+  @override
+  String get rrVehicleMakeYear => 'Make year';
+
+  @override
+  String get rrVehicleSectionTravel => 'Travel places';
+
+  @override
+  String get rrVehicleSectionPapers => 'Papers';
+
+  @override
+  String get rrVehicleNoPhoto => 'No photo';
+
+  @override
+  String rrVehiclePhotoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count photos',
+      one: '1 photo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rrVehicleSectionInsurance => 'Insurance';
+
+  @override
+  String get rrVehiclePolicyNumber => 'Policy number';
+
+  @override
+  String get rrVehicleInsuredBy => 'Insured by';
+
+  @override
+  String get rrVehicleValidTill => 'Valid till';
+
+  @override
+  String get rrVehicleDeclaredValue => 'Declared value';
+
+  @override
+  String get rrVehicleSectionCrew => 'Crew';
+
+  @override
+  String get rrVehicleSectionPhotos => 'Photos';
+
+  @override
+  String rrVehicleCopiedFrom(String rc) {
+    return 'Copied from $rc: model, body and travel places. Enter the new truck\'s RC and owner.';
+  }
 }

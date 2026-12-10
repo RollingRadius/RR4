@@ -4120,7 +4120,7 @@ class _AppDrawer extends ConsumerWidget {
 
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                  child: Text(l10n.lpDashRrQuickAdd,
+                  child: Text(l10n.rrRecordsSection,
                       style: _inter(
                           size: 10,
                           weight: FontWeight.w700,
@@ -4128,42 +4128,34 @@ class _AppDrawer extends ConsumerWidget {
                 ),
                 _DrawerActionTile(
                   icon: Icons.local_shipping_outlined,
-                  label: l10n.lpDashAddVehicle,
+                  label: l10n.rrRecordsVehicles,
                   onTap: () {
                     Navigator.pop(context);
-                    context.push('/rr/add-vehicle');
+                    context.push('/rr/vehicles');
                   },
                 ),
                 _DrawerActionTile(
                   icon: Icons.apartment_outlined,
-                  label: l10n.lpDashAddCompany,
+                  label: l10n.rrRecordsCompanies,
                   onTap: () {
                     Navigator.pop(context);
-                    context.push('/rr/add-company');
+                    context.push('/rr/companies');
                   },
                 ),
                 _DrawerActionTile(
-                  icon: Icons.person_add_alt_outlined,
-                  label: l10n.lpDashAddDriver,
-                  onTap: () {
-                    Navigator.pop(context);
-                    context.push('/rr/add-user');
-                  },
-                ),
-                _DrawerActionTile(
-                  icon: Icons.assignment_turned_in_outlined,
-                  label: l10n.lpDashVehicleHireRequests,
+                  icon: Icons.storefront_outlined,
+                  label: l10n.rrRecordsTruckHire,
                   onTap: () {
                     Navigator.pop(context);
                     context.push('/rr/vehicle-hire-requests');
                   },
                 ),
                 _DrawerActionTile(
-                  icon: Icons.storefront_outlined,
-                  label: l10n.lpDashHireTruck,
+                  icon: Icons.badge_outlined,
+                  label: l10n.rrRecordsDrivers,
                   onTap: () {
                     Navigator.pop(context);
-                    context.push('/rr/add-market-vehicle');
+                    context.push('/rr/drivers');
                   },
                 ),
                 Padding(

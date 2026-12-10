@@ -7004,6 +7004,18 @@ abstract class AppLocalizations {
   /// **'Company name is required'**
   String get rrQuickAddCompanyNameRequired;
 
+  /// Add company: under the name box when RR has no company with this name (RR web's own text)
+  ///
+  /// In en, this message translates to:
+  /// **'Name Available'**
+  String get rrCompanyNameAvailable;
+
+  /// Add company: RR already has a company with this name in any upper/lower case (RR web's own text)
+  ///
+  /// In en, this message translates to:
+  /// **'Company Name Is Not Unique'**
+  String get rrCompanyNameNotUnique;
+
   /// No description provided for @rrQuickAddCompanyOptional.
   ///
   /// In en, this message translates to:
@@ -13213,6 +13225,336 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Vehicle provider updated in RR'**
   String get editProviderSaved;
+
+  /// Side menu heading for the RR record screens (Vehicles, Companies, Truck hire, Drivers)
+  ///
+  /// In en, this message translates to:
+  /// **'RR records'**
+  String get rrRecordsSection;
+
+  /// No description provided for @rrRecordsVehicles.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicles'**
+  String get rrRecordsVehicles;
+
+  /// No description provided for @rrRecordsCompanies.
+  ///
+  /// In en, this message translates to:
+  /// **'Companies'**
+  String get rrRecordsCompanies;
+
+  /// No description provided for @rrRecordsTruckHire.
+  ///
+  /// In en, this message translates to:
+  /// **'Truck hire'**
+  String get rrRecordsTruckHire;
+
+  /// No description provided for @rrRecordsDrivers.
+  ///
+  /// In en, this message translates to:
+  /// **'Drivers'**
+  String get rrRecordsDrivers;
+
+  /// No description provided for @rrRecordsVehicleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'RC number, any part'**
+  String get rrRecordsVehicleHint;
+
+  /// No description provided for @rrRecordsCompanyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by company name'**
+  String get rrRecordsCompanyHint;
+
+  /// No description provided for @rrRecordsDriverHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by name or phone'**
+  String get rrRecordsDriverHint;
+
+  /// No description provided for @rrRecordsTypeMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Type at least {count} characters to search RR web'**
+  String rrRecordsTypeMore(int count);
+
+  /// No description provided for @rrRecordsNoMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing in RR web matches \"{query}\"'**
+  String rrRecordsNoMatch(String query);
+
+  /// No description provided for @rrRecordsSearchFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Search didn\'t work: {reason}'**
+  String rrRecordsSearchFailed(String reason);
+
+  /// No description provided for @rrRecordsFirstResults.
+  ///
+  /// In en, this message translates to:
+  /// **'RR web shows the first {count} matches. Type more to narrow it down.'**
+  String rrRecordsFirstResults(int count);
+
+  /// No description provided for @rrRecordsOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'Owner: {name}'**
+  String rrRecordsOwner(String name);
+
+  /// No description provided for @rrRecordsPhoneInFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone numbers match only in full (10 digits)'**
+  String get rrRecordsPhoneInFull;
+
+  /// No description provided for @rrVehiclesFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'Filters'**
+  String get rrVehiclesFilters;
+
+  /// No description provided for @rrVehiclesFilterState.
+  ///
+  /// In en, this message translates to:
+  /// **'Travel state'**
+  String get rrVehiclesFilterState;
+
+  /// No description provided for @rrVehiclesFilterCity.
+  ///
+  /// In en, this message translates to:
+  /// **'Travel city'**
+  String get rrVehiclesFilterCity;
+
+  /// No description provided for @rrVehiclesFilterCompany.
+  ///
+  /// In en, this message translates to:
+  /// **'Owner company'**
+  String get rrVehiclesFilterCompany;
+
+  /// No description provided for @rrVehiclesFilterOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'Owner (person)'**
+  String get rrVehiclesFilterOwner;
+
+  /// No description provided for @rrVehiclesFilterVerification.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification'**
+  String get rrVehiclesFilterVerification;
+
+  /// No description provided for @rrVehiclesAny.
+  ///
+  /// In en, this message translates to:
+  /// **'Any'**
+  String get rrVehiclesAny;
+
+  /// No description provided for @rrVehiclesClearFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get rrVehiclesClearFilters;
+
+  /// No description provided for @rrVehiclesShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show vehicles'**
+  String get rrVehiclesShow;
+
+  /// No description provided for @rrVehiclesNoneMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'No vehicle in RR web matches this search'**
+  String get rrVehiclesNoneMatch;
+
+  /// No description provided for @rrVehiclesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 vehicle in RR web} other{{count} vehicles in RR web}}'**
+  String rrVehiclesCount(int count);
+
+  /// No description provided for @rrVehiclesLoadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more ({shown} of {total})'**
+  String rrVehiclesLoadMore(int shown, int total);
+
+  /// No description provided for @rrVehiclesLoadMoreNoTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get rrVehiclesLoadMoreNoTotal;
+
+  /// No description provided for @rrVehicleCopyAsNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy as new vehicle'**
+  String get rrVehicleCopyAsNew;
+
+  /// No description provided for @rrVehicleLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load this vehicle: {reason}'**
+  String rrVehicleLoadFailed(String reason);
+
+  /// No description provided for @rrVehicleNone.
+  ///
+  /// In en, this message translates to:
+  /// **'None in RR web'**
+  String get rrVehicleNone;
+
+  /// No description provided for @rrVehicleAddedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Added on {date}'**
+  String rrVehicleAddedOn(String date);
+
+  /// No description provided for @rrVehicleSectionOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'Owner'**
+  String get rrVehicleSectionOwner;
+
+  /// No description provided for @rrVehicleOwnerPerson.
+  ///
+  /// In en, this message translates to:
+  /// **'Person'**
+  String get rrVehicleOwnerPerson;
+
+  /// No description provided for @rrVehicleCompany.
+  ///
+  /// In en, this message translates to:
+  /// **'Company'**
+  String get rrVehicleCompany;
+
+  /// No description provided for @rrVehicleOwnTruck.
+  ///
+  /// In en, this message translates to:
+  /// **'None (owner\'s own truck)'**
+  String get rrVehicleOwnTruck;
+
+  /// No description provided for @rrVehicleSectionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Body'**
+  String get rrVehicleSectionBody;
+
+  /// No description provided for @rrVehicleBodyType.
+  ///
+  /// In en, this message translates to:
+  /// **'Body type'**
+  String get rrVehicleBodyType;
+
+  /// No description provided for @rrVehicleLengthFt.
+  ///
+  /// In en, this message translates to:
+  /// **'Length (ft)'**
+  String get rrVehicleLengthFt;
+
+  /// No description provided for @rrVehicleHeightFt.
+  ///
+  /// In en, this message translates to:
+  /// **'Height (ft)'**
+  String get rrVehicleHeightFt;
+
+  /// No description provided for @rrVehicleSectionEngine.
+  ///
+  /// In en, this message translates to:
+  /// **'Engine'**
+  String get rrVehicleSectionEngine;
+
+  /// No description provided for @rrVehicleModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get rrVehicleModel;
+
+  /// No description provided for @rrVehicleEngineNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Engine number'**
+  String get rrVehicleEngineNumber;
+
+  /// No description provided for @rrVehicleMakeYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Make year'**
+  String get rrVehicleMakeYear;
+
+  /// No description provided for @rrVehicleSectionTravel.
+  ///
+  /// In en, this message translates to:
+  /// **'Travel places'**
+  String get rrVehicleSectionTravel;
+
+  /// No description provided for @rrVehicleSectionPapers.
+  ///
+  /// In en, this message translates to:
+  /// **'Papers'**
+  String get rrVehicleSectionPapers;
+
+  /// No description provided for @rrVehicleNoPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'No photo'**
+  String get rrVehicleNoPhoto;
+
+  /// No description provided for @rrVehiclePhotoCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 photo} other{{count} photos}}'**
+  String rrVehiclePhotoCount(int count);
+
+  /// No description provided for @rrVehicleSectionInsurance.
+  ///
+  /// In en, this message translates to:
+  /// **'Insurance'**
+  String get rrVehicleSectionInsurance;
+
+  /// No description provided for @rrVehiclePolicyNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Policy number'**
+  String get rrVehiclePolicyNumber;
+
+  /// No description provided for @rrVehicleInsuredBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Insured by'**
+  String get rrVehicleInsuredBy;
+
+  /// No description provided for @rrVehicleValidTill.
+  ///
+  /// In en, this message translates to:
+  /// **'Valid till'**
+  String get rrVehicleValidTill;
+
+  /// No description provided for @rrVehicleDeclaredValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Declared value'**
+  String get rrVehicleDeclaredValue;
+
+  /// No description provided for @rrVehicleSectionCrew.
+  ///
+  /// In en, this message translates to:
+  /// **'Crew'**
+  String get rrVehicleSectionCrew;
+
+  /// No description provided for @rrVehicleSectionPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos'**
+  String get rrVehicleSectionPhotos;
+
+  /// No description provided for @rrVehicleCopiedFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied from {rc}: model, body and travel places. Enter the new truck\'s RC and owner.'**
+  String rrVehicleCopiedFrom(String rc);
 }
 
 class _AppLocalizationsDelegate

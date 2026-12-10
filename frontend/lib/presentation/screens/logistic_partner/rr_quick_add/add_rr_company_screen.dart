@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:fleet_management/core/utils/search_input_formatters.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -60,7 +61,10 @@ TextStyle _inter({double size = 13, FontWeight weight = FontWeight.w400, Color c
 /// Quick-add: register a new company (vehicle provider) directly on RR.
 /// Mirrors rr_kanpur's AddCompanyScreen (owner → name → city → business type).
 class AddRrCompanyScreen extends ConsumerStatefulWidget {
-  const AddRrCompanyScreen({super.key});
+  /// Optional pre-fill: the name typed in the Companies search that found nothing.
+  final String? initialName;
+
+  const AddRrCompanyScreen({super.key, this.initialName});
 
   @override
   ConsumerState<AddRrCompanyScreen> createState() => _AddRrCompanyScreenState();
@@ -77,6 +81,43 @@ class _AddRrCompanyScreenState extends ConsumerState<AddRrCompanyScreen> {
   String _businessType = _businessTypes.first;
   bool _submitting = false;
 
+  // RR web's name check (add-company checkCompany(), on leaving the name box): the same name in any case blocks the save.
+  final _nameFocus = FocusNode();
+  bool _checkingName = false;
+  bool? _nameFree;          // null = not checked for the current text
+  String _checkedName = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl.text = widget.initialName ?? '';
+    _nameFocus.addListener(() {
+      if (!_nameFocus.hasFocus) _checkName();
+    });
+  }
+
+  /// Ask RR (through our backend) whether the typed name is free; the answer is kept for that exact text only.
+  Future<bool?> _checkName() async {
+    final name = _nameCtrl.text.trim();
+    if (name.isEmpty) return null;
+    if (name == _checkedName && _nameFree != null) return _nameFree;
+    setState(() => _checkingName = true);
+    try {
+      final r = await runRrAction(context, ref, () => ref.read(rrSyncApiProvider).checkRrCompanyName(name));
+      if (!mounted || _nameCtrl.text.trim() != name) return null;
+      setState(() {
+        _nameFree = r['available'] == true;
+        _checkedName = name;
+      });
+      _formKey.currentState?.validate();
+      return _nameFree;
+    } catch (_) {
+      return null;            // could not check: Save asks again, and the server checks before adding
+    } finally {
+      if (mounted) setState(() => _checkingName = false);
+    }
+  }
+
   Future<List<Map<String, dynamic>>> _searchOwners(String q) =>
       runRrAction(context, ref, () => ref.read(rrSyncApiProvider).searchRrUsers(q));
 
@@ -89,6 +130,7 @@ class _AddRrCompanyScreenState extends ConsumerState<AddRrCompanyScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     final l10n = AppLocalizations.of(context);
+    if (await _checkName() == false || !mounted) return;     // RR web blocks Save while the name is taken
     if (_cityId == null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(l10n.rrQuickAddSelectCity, style: _inter(size: 13, color: Colors.white)),
@@ -139,6 +181,7 @@ class _AddRrCompanyScreenState extends ConsumerState<AddRrCompanyScreen> {
   void dispose() {
     _ownerCtrl.dispose();
     _nameCtrl.dispose();
+    _nameFocus.dispose();
     _cityCtrl.dispose();
     super.dispose();
   }
@@ -176,11 +219,29 @@ class _AddRrCompanyScreenState extends ConsumerState<AddRrCompanyScreen> {
                     const SizedBox(height: 16),
                     TextFormField(
                       controller: _nameCtrl,
+                      focusNode: _nameFocus,
+                      // RR web's name box: letters, digits, space and '-' only
+                      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9 \-]'))],
+                      onChanged: (_) {
+                        if (_nameFree != null) setState(() => _nameFree = null);
+                      },
                       decoration: InputDecoration(
                         labelText: l10n.companyCreateNameLabel,
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        helperText: _nameFree == true ? l10n.rrCompanyNameAvailable : null,
+                        helperStyle: _inter(size: 12, weight: FontWeight.w600, color: _success),
+                        suffixIcon: _checkingName
+                            ? const Padding(
+                                padding: EdgeInsets.all(14),
+                                child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                              )
+                            : null,
                       ),
-                      validator: (v) => (v == null || v.trim().isEmpty) ? l10n.rrQuickAddCompanyNameRequired : null,
+                      validator: (v) {
+                        if (v == null || v.trim().isEmpty) return l10n.rrQuickAddCompanyNameRequired;
+                        if (_nameFree == false && v.trim() == _checkedName) return l10n.rrCompanyNameNotUnique;
+                        return null;
+                      },
                     ),
                     const SizedBox(height: 16),
                     RrSearchField<Map<String, dynamic>>(

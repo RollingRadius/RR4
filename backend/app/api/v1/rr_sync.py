@@ -3676,6 +3676,49 @@ class RrCreateCompanyRequest(BaseModel):
     new_owner_phone: str | None = None
 
 
+# RR web's Add company name check (rrbc-web add-company.component.ts checkCompany(), on leaving the name box): its special
+# characters removed, trimmed, then companies?where={"name":{"$regex":"^<name>$","$options":"-i"}} - the same name in any case.
+# A match blocks the save ("Company Name Is Not Unique"). RR web lets a match whose source is "Review" through and then PATCHes
+# `company/<id>`, which RR does not have (404, nothing saved - checked on the local RR web copy 2026-12-10): we refuse it too.
+_RR_WEB_NAME_STRIP = re.compile(r"[.*+?^${}()&|\[\]\\]")    # RR web: /[.*+?^${}()&|[\]\\]/g
+_COMPANY_NAME_TAKEN = "Company Name Is Not Unique"
+
+
+async def _rr_company_with_name(name: str, token: str) -> dict | None:
+    """The RR company RR web's check finds for this name (any case), or None. Errors other than 401 are raised as 502."""
+    cleaned = _RR_WEB_NAME_STRIP.sub("", name or "").strip()
+    if not cleaned:
+        return None
+    try:
+        async with httpx.AsyncClient(verify=settings.RR_SSL_VERIFY, timeout=15) as client:
+            resp = await client.get(f"{settings.RR_API_BASE}/companies", headers=_json_header(token), params={
+                "where": json.dumps({"name": {"$regex": f"^{cleaned}$", "$options": "-i"}}),
+                "projection": json.dumps({"name": 1, "source": 1}), "max_results": 5})
+    except Exception as exc:
+        logger.error(f"RR company name check error: {exc}")
+        raise HTTPException(status_code=502, detail="Could not reach RR to check the company name - try again")
+    if resp.status_code == 401:
+        raise HTTPException(status_code=409, detail="RR login required — ask LP or RR Ops to sign in to RR")
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail="RR could not check the company name - try again")
+    items = resp.json().get("_items") or []
+    return items[0] if items else None
+
+
+@router.get("/companies/name-check", summary="Is this company name free in RR? (RR web's Add company check, any case)")
+async def check_rr_company_name(
+    name: str = Query(..., min_length=1, max_length=200),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _require_rr_session_role(current_user, db)
+    token = await _resolve_org_rr_token("", db, current_user)
+    found = await _rr_company_with_name(name, token)
+    return {"available": found is None,
+            "existing": {"company_id": str(found.get("_id") or ""), "name": found.get("name") or "",
+                         "source": found.get("source")} if found else None}
+
+
 @router.post("/companies", summary="Create a new company (vehicle provider) directly on RR")
 async def create_rr_company(
     body: RrCreateCompanyRequest,
@@ -3698,6 +3741,8 @@ async def create_rr_company(
 
     if not body.owner_user_id and not body.new_owner_phone:
         raise HTTPException(status_code=400, detail="Provide either owner_user_id or new_owner_phone")
+    if await _rr_company_with_name(body.name, token):       # RR web's check, any case (RR itself refuses exact names only)
+        raise HTTPException(status_code=422, detail=_COMPANY_NAME_TAKEN)
 
     payload = {
         "name": body.name,

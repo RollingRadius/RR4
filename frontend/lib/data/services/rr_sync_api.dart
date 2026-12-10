@@ -222,6 +222,13 @@ class RrSyncApi {
     return Map<String, dynamic>.from(resp.data);
   }
 
+  /// GET /api/rr/companies/name-check?name= — RR web's Add company check: is a company with this name (any case) in RR?
+  /// Returns {available: bool, existing: {company_id, name, source} | null}.
+  Future<Map<String, dynamic>> checkRrCompanyName(String name) async {
+    final resp = await _apiService.dio.get('/api/rr/companies/name-check', queryParameters: {'name': name});
+    return Map<String, dynamic>.from(resp.data as Map);
+  }
+
   /// POST /api/rr/companies — creates a new company (vehicle provider) directly on RR
   Future<Map<String, dynamic>> createRrCompany({
     String? rrToken,
@@ -347,6 +354,40 @@ class RrSyncApi {
     );
     final items = (resp.data as Map<String, dynamic>)['items'] as List? ?? [];
     return items.cast<Map<String, dynamic>>();
+  }
+
+  // ─── RR records: Vehicles (side menu "RR records", step 2) ───────────────────────
+
+  /// GET /api/rr/records/vehicles — RR web's Vehicles list with its Find filters, newest first, paged. Returns
+  /// {items, page, per_page, total, has_more}; each item has vehicle_id, rc_number, model, owner, company, travel_places,
+  /// verification. Every filter is optional; [rc] matches any part of the RC.
+  Future<Map<String, dynamic>> listRrVehicles({
+    String rc = '',
+    String? stateId,
+    String? cityId,
+    String? companyId,
+    String? ownerUserId,
+    String? verification,
+    int page = 1,
+    int perPage = 20,
+  }) async {
+    final resp = await _apiService.dio.get('/api/rr/records/vehicles', queryParameters: {
+      if (rc.isNotEmpty) 'rc': rc,
+      if (stateId != null) 'state_id': stateId,
+      if (cityId != null) 'city_id': cityId,
+      if (companyId != null) 'company_id': companyId,
+      if (ownerUserId != null) 'owner_user_id': ownerUserId,
+      if (verification != null) 'verification': verification,
+      'page': page,
+      'per_page': perPage,
+    });
+    return Map<String, dynamic>.from(resp.data as Map);
+  }
+
+  /// GET /api/rr/records/vehicles/{id} — one RR web vehicle with every section RR web's Edit shows (also what Clone copies).
+  Future<Map<String, dynamic>> getRrVehicle(String vehicleId) async {
+    final resp = await _apiService.dio.get('/api/rr/records/vehicles/$vehicleId');
+    return Map<String, dynamic>.from(resp.data as Map);
   }
 
   /// GET /api/rr/vehicles/{id}/hire-history — every hire ever recorded for

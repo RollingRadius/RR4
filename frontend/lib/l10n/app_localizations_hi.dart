@@ -3820,6 +3820,12 @@ class AppLocalizationsHi extends AppLocalizations {
   String get rrQuickAddCompanyNameRequired => 'कंपनी का नाम ज़रूरी है';
 
   @override
+  String get rrCompanyNameAvailable => 'नाम उपलब्ध है';
+
+  @override
+  String get rrCompanyNameNotUnique => 'इस नाम से कंपनी पहले से ही दर्ज है';
+
+  @override
   String get rrQuickAddCompanyOptional => 'कंपनी (ज़रूरी नहीं)';
 
   @override
@@ -7295,4 +7301,202 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get editProviderSaved => 'वाहन प्रोवाइडर RR में बदल गया';
+
+  @override
+  String get rrRecordsSection => 'RR रिकॉर्ड';
+
+  @override
+  String get rrRecordsVehicles => 'वाहन';
+
+  @override
+  String get rrRecordsCompanies => 'कंपनियां';
+
+  @override
+  String get rrRecordsTruckHire => 'ट्रक हायर';
+
+  @override
+  String get rrRecordsDrivers => 'चालक';
+
+  @override
+  String get rrRecordsVehicleHint => 'RC नंबर, कोई भी हिस्सा';
+
+  @override
+  String get rrRecordsCompanyHint => 'कंपनी के नाम से खोजें';
+
+  @override
+  String get rrRecordsDriverHint => 'नाम या फ़ोन से खोजें';
+
+  @override
+  String rrRecordsTypeMore(int count) {
+    return 'RR web में खोजने के लिए कम से कम $count अक्षर लिखें';
+  }
+
+  @override
+  String rrRecordsNoMatch(String query) {
+    return 'RR web में \"$query\" से कुछ नहीं मिला';
+  }
+
+  @override
+  String rrRecordsSearchFailed(String reason) {
+    return 'खोज नहीं हो सकी: $reason';
+  }
+
+  @override
+  String rrRecordsFirstResults(int count) {
+    return 'RR web पहले $count नतीजे दिखाता है। और लिखें ताकि सही नतीजा मिले।';
+  }
+
+  @override
+  String rrRecordsOwner(String name) {
+    return 'ओनर: $name';
+  }
+
+  @override
+  String get rrRecordsPhoneInFull =>
+      'फ़ोन नंबर पूरा (10 अंक) लिखने पर ही मिलता है';
+
+  @override
+  String get rrVehiclesFilters => 'फ़िल्टर';
+
+  @override
+  String get rrVehiclesFilterState => 'ट्रैवल राज्य';
+
+  @override
+  String get rrVehiclesFilterCity => 'ट्रैवल शहर';
+
+  @override
+  String get rrVehiclesFilterCompany => 'ओनर की कंपनी';
+
+  @override
+  String get rrVehiclesFilterOwner => 'ओनर (व्यक्ति)';
+
+  @override
+  String get rrVehiclesFilterVerification => 'वेरिफ़िकेशन';
+
+  @override
+  String get rrVehiclesAny => 'कोई भी';
+
+  @override
+  String get rrVehiclesClearFilters => 'फ़िल्टर हटाएं';
+
+  @override
+  String get rrVehiclesShow => 'वाहन दिखाएं';
+
+  @override
+  String get rrVehiclesNoneMatch => 'इस खोज से RR web में कोई वाहन नहीं मिला';
+
+  @override
+  String rrVehiclesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'RR web में $count वाहन',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rrVehiclesLoadMore(int shown, int total) {
+    return 'और दिखाएं ($total में से $shown)';
+  }
+
+  @override
+  String get rrVehiclesLoadMoreNoTotal => 'और दिखाएं';
+
+  @override
+  String get rrVehicleCopyAsNew => 'नए वाहन के लिए कॉपी करें';
+
+  @override
+  String rrVehicleLoadFailed(String reason) {
+    return 'यह वाहन लोड नहीं हो सका: $reason';
+  }
+
+  @override
+  String get rrVehicleNone => 'RR web में नहीं है';
+
+  @override
+  String rrVehicleAddedOn(String date) {
+    return '$date को जोड़ा गया';
+  }
+
+  @override
+  String get rrVehicleSectionOwner => 'ओनर';
+
+  @override
+  String get rrVehicleOwnerPerson => 'व्यक्ति';
+
+  @override
+  String get rrVehicleCompany => 'कंपनी';
+
+  @override
+  String get rrVehicleOwnTruck => 'कोई नहीं (ओनर का अपना ट्रक)';
+
+  @override
+  String get rrVehicleSectionBody => 'बॉडी';
+
+  @override
+  String get rrVehicleBodyType => 'बॉडी टाइप';
+
+  @override
+  String get rrVehicleLengthFt => 'लंबाई (फ़ीट)';
+
+  @override
+  String get rrVehicleHeightFt => 'ऊंचाई (फ़ीट)';
+
+  @override
+  String get rrVehicleSectionEngine => 'इंजन';
+
+  @override
+  String get rrVehicleModel => 'मॉडल';
+
+  @override
+  String get rrVehicleEngineNumber => 'इंजन नंबर';
+
+  @override
+  String get rrVehicleMakeYear => 'बनने का साल';
+
+  @override
+  String get rrVehicleSectionTravel => 'ट्रैवल लोकेशन';
+
+  @override
+  String get rrVehicleSectionPapers => 'कागज़ात';
+
+  @override
+  String get rrVehicleNoPhoto => 'फ़ोटो नहीं';
+
+  @override
+  String rrVehiclePhotoCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count फ़ोटो',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rrVehicleSectionInsurance => 'इंश्योरेंस';
+
+  @override
+  String get rrVehiclePolicyNumber => 'पॉलिसी नंबर';
+
+  @override
+  String get rrVehicleInsuredBy => 'इंश्योरेंस कंपनी';
+
+  @override
+  String get rrVehicleValidTill => 'कब तक मान्य है';
+
+  @override
+  String get rrVehicleDeclaredValue => 'घोषित कीमत';
+
+  @override
+  String get rrVehicleSectionCrew => 'क्रू';
+
+  @override
+  String get rrVehicleSectionPhotos => 'फ़ोटो';
+
+  @override
+  String rrVehicleCopiedFrom(String rc) {
+    return '$rc से कॉपी किया: मॉडल, बॉडी और ट्रैवल लोकेशन। नए ट्रक का RC और ओनर भरें।';
+  }
 }
