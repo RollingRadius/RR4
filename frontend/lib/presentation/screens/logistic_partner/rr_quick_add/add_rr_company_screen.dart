@@ -23,8 +23,8 @@ const _error = Color(0xFFBA1A1A);
 // Mirrors RR's `UserOrCompanyTypes` enum (rrbc-api/app/enum_directory.py).
 // "Vehicle Owner" is the default since that's what makes a company usable as
 // a trip's vehicle provider — any of the others remain selectable if needed.
-// Sent to RR as-is; display text comes from _businessTypeLabel().
-const _businessTypes = <String>[
+// Sent to RR as-is; display text comes from rrBusinessTypeLabel().
+const rrCompanyBusinessTypes = <String>[
   'Vehicle Owner',
   'Transporter',
   'Vehicle Agent',
@@ -37,7 +37,7 @@ const _businessTypes = <String>[
   'Other',
 ];
 
-String _businessTypeLabel(AppLocalizations l10n, String t) {
+String rrBusinessTypeLabel(AppLocalizations l10n, String t) {
   switch (t) {
     case 'Vehicle Owner': return l10n.rrQuickAddBizVehicleOwner;
     case 'Transporter': return l10n.rrQuickAddBizTransporter;
@@ -81,7 +81,7 @@ class _AddRrCompanyScreenState extends ConsumerState<AddRrCompanyScreen> {
 
   String? _ownerId;
   String? _cityId;
-  String _businessType = _businessTypes.first;
+  String _businessType = rrCompanyBusinessTypes.first;
   bool _submitting = false;
 
   // RR web's name check (add-company checkCompany(), on leaving the name box): the same name in any case blocks the save.
@@ -109,7 +109,7 @@ class _AddRrCompanyScreenState extends ConsumerState<AddRrCompanyScreen> {
         _cityCtrl.text = city['name'] as String? ?? '';
       }
       final type = from['business_type'] as String?;
-      if (type != null && _businessTypes.contains(type)) _businessType = type;
+      if (type != null && rrCompanyBusinessTypes.contains(type)) _businessType = type;
     }
     _nameFocus.addListener(() {
       if (!_nameFocus.hasFocus) _checkName();
@@ -296,13 +296,13 @@ class _AddRrCompanyScreenState extends ConsumerState<AddRrCompanyScreen> {
                         labelText: l10n.rrQuickAddBusinessTypeLabel,
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                       ),
-                      items: _businessTypes
+                      items: rrCompanyBusinessTypes
                           .map((t) => DropdownMenuItem(
                                 value: t,
-                                child: Text(_businessTypeLabel(l10n, t), overflow: TextOverflow.ellipsis),
+                                child: Text(rrBusinessTypeLabel(l10n, t), overflow: TextOverflow.ellipsis),
                               ))
                           .toList(),
-                      onChanged: (v) => setState(() => _businessType = v ?? _businessTypes.first),
+                      onChanged: (v) => setState(() => _businessType = v ?? rrCompanyBusinessTypes.first),
                     ),
                     const SizedBox(height: 28),
                     SizedBox(

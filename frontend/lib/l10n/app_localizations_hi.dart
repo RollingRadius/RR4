@@ -7352,6 +7352,54 @@ class AppLocalizationsHi extends AppLocalizations {
   String get rrVehicleEditTitle => 'वाहन एडिट करें';
 
   @override
+  String get rrVehicleVerification => 'वेरिफ़िकेशन';
+
+  @override
+  String get rrVehicleSizeRange => 'लंबाई 4 से 64 फ़ीट, ऊंचाई 4 से 30 फ़ीट';
+
+  @override
+  String get rrVehicleFillStarred => '* वाले सभी खाने भरें';
+
+  @override
+  String rrVehicleMakeYearRange(int year) {
+    return 'मेक ईयर 1900 से $year के बीच होना चाहिए';
+  }
+
+  @override
+  String get rrVehicleAddCrew => 'ड्राइवर / हेल्पर जोड़ें';
+
+  @override
+  String get rrVehiclePhotoKept => 'मौजूदा फ़ोटो';
+
+  @override
+  String rrVehiclePaperLength(String range) {
+    return 'नंबर $range अक्षरों का होना चाहिए';
+  }
+
+  @override
+  String get rrVehicleCurrency => 'करेंसी';
+
+  @override
+  String get rrVehicleInsuranceKeepFiles =>
+      'कोई नई फ़ोटो नहीं: मौजूदा फ़ोटो रहेंगी';
+
+  @override
+  String rrVehicleKeepPhoto(int n) {
+    return 'फ़ोटो $n रखें';
+  }
+
+  @override
+  String rrVehicleNewPhotos(int count) {
+    return '$count नई फ़ोटो';
+  }
+
+  @override
+  String get rrVehicleAddPhotos => 'फ़ोटो जोड़ें';
+
+  @override
+  String get rrVehiclePhotosMax => 'ज़्यादा से ज़्यादा 6 फ़ोटो';
+
+  @override
   String rrVehicleDeleteQuestion(String rc) {
     return 'RR web में वाहन $rc हटाएं?';
   }
@@ -7404,6 +7452,213 @@ class AppLocalizationsHi extends AppLocalizations {
   String rrCompanyCopiedFrom(String name) {
     return '$name से कॉपी किया: ओनर, हेड ऑफिस शहर और बिज़नेस टाइप। नाम बदलें - RR में नया नाम चाहिए।';
   }
+
+  @override
+  String get rrCompanyEditTitle => 'कंपनी एडिट करें';
+
+  @override
+  String rrCompanyLoadFailed(String reason) {
+    return 'कंपनी नहीं खुल सकी: $reason';
+  }
+
+  @override
+  String get rrCompanySaved => 'RR web में सेव हो गया';
+
+  @override
+  String get rrCompanyCardProfile => 'प्रोफ़ाइल';
+
+  @override
+  String get rrCompanyCardPapers => 'कागज़ात';
+
+  @override
+  String get rrCompanyCardPlaces => 'जगहें';
+
+  @override
+  String get rrCompanyCardPhones => 'फ़ोन नंबर';
+
+  @override
+  String get rrCompanyCardBookCounter => 'बुक काउंटर';
+
+  @override
+  String get rrCompanyCardSurge => 'सर्ज चार्ज';
+
+  @override
+  String get rrCompanyFieldName => 'कंपनी का नाम';
+
+  @override
+  String get rrCompanyFieldWebsite => 'वेबसाइट';
+
+  @override
+  String get rrCompanyFieldEmail => 'ईमेल';
+
+  @override
+  String get rrCompanyFieldBusinessType => 'बिज़नेस टाइप';
+
+  @override
+  String get rrCompanyFieldFunction => 'कंपनी फ़ंक्शन';
+
+  @override
+  String get rrCompanyLogo => 'लोगो';
+
+  @override
+  String get rrCompanyLogoSet => 'लगा है';
+
+  @override
+  String get rrCompanyLogoNone => 'नहीं है';
+
+  @override
+  String get rrCompanyChangeLogo => 'लोगो बदलें';
+
+  @override
+  String get rrCompanyNone => 'अभी कोई नहीं';
+
+  @override
+  String get rrCompanyAddPaper => 'कागज़ जोड़ें';
+
+  @override
+  String get rrCompanyPaperType => 'कागज़';
+
+  @override
+  String get rrCompanyPaperNumber => 'नंबर';
+
+  @override
+  String get rrCompanyPaperHolder => 'कागज़ पर नाम';
+
+  @override
+  String get rrCompanyPaperFront => 'आगे की फ़ोटो';
+
+  @override
+  String get rrCompanyPaperBack => 'पीछे की फ़ोटो';
+
+  @override
+  String rrCompanyPaperPhotos(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count फ़ोटो',
+      zero: 'कोई फ़ोटो नहीं',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rrCompanyPickPhoto => 'फ़ोटो चुनें';
+
+  @override
+  String get rrCompanyPhotoPicked => 'चुनी गई';
+
+  @override
+  String get rrCompanyRemoveBack => 'पीछे की फ़ोटो हटाएं';
+
+  @override
+  String get rrCompanyFrontMissing => 'आगे की फ़ोटो नहीं चुनी गई';
+
+  @override
+  String rrCompanyDeletePaperQuestion(String name) {
+    return 'RR web में कागज़ $name हटाएं?';
+  }
+
+  @override
+  String get rrCompanyAddPlace => 'जगह जोड़ें';
+
+  @override
+  String get rrCompanyPlacePurpose => 'उद्देश्य';
+
+  @override
+  String get rrCompanyPlaceType => 'जगह का प्रकार';
+
+  @override
+  String get rrCompanyPlaceCity => 'शहर';
+
+  @override
+  String get rrCompanyPlaceState => 'राज्य';
+
+  @override
+  String get rrCompanyPlaceAddress => 'पता';
+
+  @override
+  String get rrCompanyPlacePin => 'पिन कोड';
+
+  @override
+  String get rrCompanyPickCity => 'सूची से शहर चुनें';
+
+  @override
+  String get rrCompanyPickState => 'सूची से राज्य चुनें';
+
+  @override
+  String get rrCompanyDeletePlace => 'जगह हटाएं';
+
+  @override
+  String get rrCompanyDeletePlaceQuestion =>
+      'RR web में यह जगह हटाएं? RR इसे तभी हटाता है जब जगह पर कोई वर्कर न हो।';
+
+  @override
+  String get rrCompanyNoWorkers => 'कोई वर्कर नहीं';
+
+  @override
+  String get rrCompanyAddWorker => 'वर्कर जोड़ें';
+
+  @override
+  String get rrCompanyWorkerPerson => 'फ़ोन नंबर या यूज़रनेम';
+
+  @override
+  String get rrCompanyWorkerPosition => 'पद';
+
+  @override
+  String get rrCompanyRemoveWorker => 'वर्कर हटाएं';
+
+  @override
+  String rrCompanyRemoveWorkerQuestion(String name) {
+    return 'RR web में $name को इस जगह से हटाएं?';
+  }
+
+  @override
+  String get rrCompanyPrimary => 'प्राइमरी ओनर';
+
+  @override
+  String get rrPositionOwner => 'ओनर';
+
+  @override
+  String get rrPositionManager => 'मैनेजर';
+
+  @override
+  String get rrPositionEmployee => 'कर्मचारी';
+
+  @override
+  String get rrPositionDriver => 'ड्राइवर';
+
+  @override
+  String get rrPositionHelper => 'हेल्पर';
+
+  @override
+  String get rrCompanyPhoneFor => 'किसके लिए';
+
+  @override
+  String get rrPhoneForBusiness => 'बिज़नेस संपर्क';
+
+  @override
+  String get rrPhoneForOwner => 'कंपनी ओनर';
+
+  @override
+  String get rrPhoneForAlternative => 'दूसरा नंबर';
+
+  @override
+  String get rrCompanyAddPhone => 'फ़ोन नंबर जोड़ें';
+
+  @override
+  String get rrCompanyPhoneTenDigits => 'हर फ़ोन नंबर 10 अंकों का होना चाहिए';
+
+  @override
+  String get rrCompanyBilty => 'बिल्टी';
+
+  @override
+  String get rrCompanyChallan => 'चालान';
+
+  @override
+  String get rrCompanyInvoice => 'इनवॉइस';
+
+  @override
+  String get rrCompanySurgeRate => 'सर्ज चार्ज रेट';
 
   @override
   String get rrVehiclesFilters => 'फ़िल्टर';

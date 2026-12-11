@@ -13304,6 +13304,84 @@ abstract class AppLocalizations {
   /// **'Edit vehicle'**
   String get rrVehicleEditTitle;
 
+  /// Edit vehicle (RR records): rrVehicleVerification
+  ///
+  /// In en, this message translates to:
+  /// **'Verification'**
+  String get rrVehicleVerification;
+
+  /// Edit vehicle (RR records): rrVehicleSizeRange
+  ///
+  /// In en, this message translates to:
+  /// **'Length 4 to 64 feet, height 4 to 30 feet'**
+  String get rrVehicleSizeRange;
+
+  /// Edit vehicle (RR records): rrVehicleFillStarred
+  ///
+  /// In en, this message translates to:
+  /// **'Fill every field marked *'**
+  String get rrVehicleFillStarred;
+
+  /// Edit vehicle (RR records): rrVehicleMakeYearRange
+  ///
+  /// In en, this message translates to:
+  /// **'Make year must be 1900 to {year}'**
+  String rrVehicleMakeYearRange(int year);
+
+  /// Edit vehicle (RR records): rrVehicleAddCrew
+  ///
+  /// In en, this message translates to:
+  /// **'Add driver / helper'**
+  String get rrVehicleAddCrew;
+
+  /// Edit vehicle (RR records): rrVehiclePhotoKept
+  ///
+  /// In en, this message translates to:
+  /// **'current photo'**
+  String get rrVehiclePhotoKept;
+
+  /// Edit vehicle (RR records): rrVehiclePaperLength
+  ///
+  /// In en, this message translates to:
+  /// **'Number must be {range} characters'**
+  String rrVehiclePaperLength(String range);
+
+  /// Edit vehicle (RR records): rrVehicleCurrency
+  ///
+  /// In en, this message translates to:
+  /// **'Currency'**
+  String get rrVehicleCurrency;
+
+  /// Edit vehicle (RR records): rrVehicleInsuranceKeepFiles
+  ///
+  /// In en, this message translates to:
+  /// **'No new photos: the current ones stay'**
+  String get rrVehicleInsuranceKeepFiles;
+
+  /// Edit vehicle (RR records): rrVehicleKeepPhoto
+  ///
+  /// In en, this message translates to:
+  /// **'Keep photo {n}'**
+  String rrVehicleKeepPhoto(int n);
+
+  /// Edit vehicle (RR records): rrVehicleNewPhotos
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 new photo} other{{count} new photos}}'**
+  String rrVehicleNewPhotos(int count);
+
+  /// Edit vehicle (RR records): rrVehicleAddPhotos
+  ///
+  /// In en, this message translates to:
+  /// **'Add photos'**
+  String get rrVehicleAddPhotos;
+
+  /// Edit vehicle (RR records): rrVehiclePhotosMax
+  ///
+  /// In en, this message translates to:
+  /// **'Up to 6 photos'**
+  String get rrVehiclePhotosMax;
+
   /// Delete confirm text under RR web's 'Are you sure?'
   ///
   /// In en, this message translates to:
@@ -13369,6 +13447,390 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Copied from {name}: owner, Head Office city and business type. Change the name - RR needs a new one.'**
   String rrCompanyCopiedFrom(String name);
+
+  /// Edit company (RR records): rrCompanyEditTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Edit company'**
+  String get rrCompanyEditTitle;
+
+  /// Edit company (RR records): rrCompanyLoadFailed
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the company: {reason}'**
+  String rrCompanyLoadFailed(String reason);
+
+  /// Edit company (RR records): rrCompanySaved
+  ///
+  /// In en, this message translates to:
+  /// **'Saved in RR web'**
+  String get rrCompanySaved;
+
+  /// Edit company (RR records): rrCompanyCardProfile
+  ///
+  /// In en, this message translates to:
+  /// **'Profile'**
+  String get rrCompanyCardProfile;
+
+  /// Edit company (RR records): rrCompanyCardPapers
+  ///
+  /// In en, this message translates to:
+  /// **'Papers'**
+  String get rrCompanyCardPapers;
+
+  /// Edit company (RR records): rrCompanyCardPlaces
+  ///
+  /// In en, this message translates to:
+  /// **'Places'**
+  String get rrCompanyCardPlaces;
+
+  /// Edit company (RR records): rrCompanyCardPhones
+  ///
+  /// In en, this message translates to:
+  /// **'Phone numbers'**
+  String get rrCompanyCardPhones;
+
+  /// Edit company (RR records): rrCompanyCardBookCounter
+  ///
+  /// In en, this message translates to:
+  /// **'Book counter'**
+  String get rrCompanyCardBookCounter;
+
+  /// Edit company (RR records): rrCompanyCardSurge
+  ///
+  /// In en, this message translates to:
+  /// **'Surge charge'**
+  String get rrCompanyCardSurge;
+
+  /// Edit company (RR records): rrCompanyFieldName
+  ///
+  /// In en, this message translates to:
+  /// **'Company name'**
+  String get rrCompanyFieldName;
+
+  /// Edit company (RR records): rrCompanyFieldWebsite
+  ///
+  /// In en, this message translates to:
+  /// **'Website'**
+  String get rrCompanyFieldWebsite;
+
+  /// Edit company (RR records): rrCompanyFieldEmail
+  ///
+  /// In en, this message translates to:
+  /// **'Email'**
+  String get rrCompanyFieldEmail;
+
+  /// Edit company (RR records): rrCompanyFieldBusinessType
+  ///
+  /// In en, this message translates to:
+  /// **'Business type'**
+  String get rrCompanyFieldBusinessType;
+
+  /// Edit company (RR records): rrCompanyFieldFunction
+  ///
+  /// In en, this message translates to:
+  /// **'Company function'**
+  String get rrCompanyFieldFunction;
+
+  /// Edit company (RR records): rrCompanyLogo
+  ///
+  /// In en, this message translates to:
+  /// **'Logo'**
+  String get rrCompanyLogo;
+
+  /// Edit company (RR records): rrCompanyLogoSet
+  ///
+  /// In en, this message translates to:
+  /// **'Added'**
+  String get rrCompanyLogoSet;
+
+  /// Edit company (RR records): rrCompanyLogoNone
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get rrCompanyLogoNone;
+
+  /// Edit company (RR records): rrCompanyChangeLogo
+  ///
+  /// In en, this message translates to:
+  /// **'Change logo'**
+  String get rrCompanyChangeLogo;
+
+  /// Edit company (RR records): rrCompanyNone
+  ///
+  /// In en, this message translates to:
+  /// **'None yet'**
+  String get rrCompanyNone;
+
+  /// Edit company (RR records): rrCompanyAddPaper
+  ///
+  /// In en, this message translates to:
+  /// **'Add paper'**
+  String get rrCompanyAddPaper;
+
+  /// Edit company (RR records): rrCompanyPaperType
+  ///
+  /// In en, this message translates to:
+  /// **'Paper'**
+  String get rrCompanyPaperType;
+
+  /// Edit company (RR records): rrCompanyPaperNumber
+  ///
+  /// In en, this message translates to:
+  /// **'Number'**
+  String get rrCompanyPaperNumber;
+
+  /// Edit company (RR records): rrCompanyPaperHolder
+  ///
+  /// In en, this message translates to:
+  /// **'Name on the paper'**
+  String get rrCompanyPaperHolder;
+
+  /// Edit company (RR records): rrCompanyPaperFront
+  ///
+  /// In en, this message translates to:
+  /// **'Front photo'**
+  String get rrCompanyPaperFront;
+
+  /// Edit company (RR records): rrCompanyPaperBack
+  ///
+  /// In en, this message translates to:
+  /// **'Back photo'**
+  String get rrCompanyPaperBack;
+
+  /// Edit company (RR records): rrCompanyPaperPhotos
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No photo} =1{1 photo} other{{count} photos}}'**
+  String rrCompanyPaperPhotos(int count);
+
+  /// Edit company (RR records): rrCompanyPickPhoto
+  ///
+  /// In en, this message translates to:
+  /// **'Pick photo'**
+  String get rrCompanyPickPhoto;
+
+  /// Edit company (RR records): rrCompanyPhotoPicked
+  ///
+  /// In en, this message translates to:
+  /// **'picked'**
+  String get rrCompanyPhotoPicked;
+
+  /// Edit company (RR records): rrCompanyRemoveBack
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the back photo'**
+  String get rrCompanyRemoveBack;
+
+  /// Edit company (RR records): rrCompanyFrontMissing
+  ///
+  /// In en, this message translates to:
+  /// **'Front side file is missing'**
+  String get rrCompanyFrontMissing;
+
+  /// Edit company (RR records): rrCompanyDeletePaperQuestion
+  ///
+  /// In en, this message translates to:
+  /// **'Delete paper {name} in RR web?'**
+  String rrCompanyDeletePaperQuestion(String name);
+
+  /// Edit company (RR records): rrCompanyAddPlace
+  ///
+  /// In en, this message translates to:
+  /// **'Add place'**
+  String get rrCompanyAddPlace;
+
+  /// Edit company (RR records): rrCompanyPlacePurpose
+  ///
+  /// In en, this message translates to:
+  /// **'Purpose'**
+  String get rrCompanyPlacePurpose;
+
+  /// Edit company (RR records): rrCompanyPlaceType
+  ///
+  /// In en, this message translates to:
+  /// **'Place type'**
+  String get rrCompanyPlaceType;
+
+  /// Edit company (RR records): rrCompanyPlaceCity
+  ///
+  /// In en, this message translates to:
+  /// **'City'**
+  String get rrCompanyPlaceCity;
+
+  /// Edit company (RR records): rrCompanyPlaceState
+  ///
+  /// In en, this message translates to:
+  /// **'State'**
+  String get rrCompanyPlaceState;
+
+  /// Edit company (RR records): rrCompanyPlaceAddress
+  ///
+  /// In en, this message translates to:
+  /// **'Address'**
+  String get rrCompanyPlaceAddress;
+
+  /// Edit company (RR records): rrCompanyPlacePin
+  ///
+  /// In en, this message translates to:
+  /// **'Pin code'**
+  String get rrCompanyPlacePin;
+
+  /// Edit company (RR records): rrCompanyPickCity
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the city from the list'**
+  String get rrCompanyPickCity;
+
+  /// Edit company (RR records): rrCompanyPickState
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the state from the list'**
+  String get rrCompanyPickState;
+
+  /// Edit company (RR records): rrCompanyDeletePlace
+  ///
+  /// In en, this message translates to:
+  /// **'Delete place'**
+  String get rrCompanyDeletePlace;
+
+  /// Edit company (RR records): rrCompanyDeletePlaceQuestion
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this place in RR web? RR allows it only when the place has no workers.'**
+  String get rrCompanyDeletePlaceQuestion;
+
+  /// Edit company (RR records): rrCompanyNoWorkers
+  ///
+  /// In en, this message translates to:
+  /// **'No workers'**
+  String get rrCompanyNoWorkers;
+
+  /// Edit company (RR records): rrCompanyAddWorker
+  ///
+  /// In en, this message translates to:
+  /// **'Add worker'**
+  String get rrCompanyAddWorker;
+
+  /// Edit company (RR records): rrCompanyWorkerPerson
+  ///
+  /// In en, this message translates to:
+  /// **'Phone number or username'**
+  String get rrCompanyWorkerPerson;
+
+  /// Edit company (RR records): rrCompanyWorkerPosition
+  ///
+  /// In en, this message translates to:
+  /// **'Position'**
+  String get rrCompanyWorkerPosition;
+
+  /// Edit company (RR records): rrCompanyRemoveWorker
+  ///
+  /// In en, this message translates to:
+  /// **'Remove worker'**
+  String get rrCompanyRemoveWorker;
+
+  /// Edit company (RR records): rrCompanyRemoveWorkerQuestion
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name} from this place in RR web?'**
+  String rrCompanyRemoveWorkerQuestion(String name);
+
+  /// Edit company (RR records): rrCompanyPrimary
+  ///
+  /// In en, this message translates to:
+  /// **'Primary owner'**
+  String get rrCompanyPrimary;
+
+  /// Edit company (RR records): rrPositionOwner
+  ///
+  /// In en, this message translates to:
+  /// **'Owner'**
+  String get rrPositionOwner;
+
+  /// Edit company (RR records): rrPositionManager
+  ///
+  /// In en, this message translates to:
+  /// **'Manager'**
+  String get rrPositionManager;
+
+  /// Edit company (RR records): rrPositionEmployee
+  ///
+  /// In en, this message translates to:
+  /// **'Employee'**
+  String get rrPositionEmployee;
+
+  /// Edit company (RR records): rrPositionDriver
+  ///
+  /// In en, this message translates to:
+  /// **'Driver'**
+  String get rrPositionDriver;
+
+  /// Edit company (RR records): rrPositionHelper
+  ///
+  /// In en, this message translates to:
+  /// **'Helper'**
+  String get rrPositionHelper;
+
+  /// Edit company (RR records): rrCompanyPhoneFor
+  ///
+  /// In en, this message translates to:
+  /// **'For'**
+  String get rrCompanyPhoneFor;
+
+  /// Edit company (RR records): rrPhoneForBusiness
+  ///
+  /// In en, this message translates to:
+  /// **'Business contact'**
+  String get rrPhoneForBusiness;
+
+  /// Edit company (RR records): rrPhoneForOwner
+  ///
+  /// In en, this message translates to:
+  /// **'Company owner'**
+  String get rrPhoneForOwner;
+
+  /// Edit company (RR records): rrPhoneForAlternative
+  ///
+  /// In en, this message translates to:
+  /// **'Alternative'**
+  String get rrPhoneForAlternative;
+
+  /// Edit company (RR records): rrCompanyAddPhone
+  ///
+  /// In en, this message translates to:
+  /// **'Add phone number'**
+  String get rrCompanyAddPhone;
+
+  /// Edit company (RR records): rrCompanyPhoneTenDigits
+  ///
+  /// In en, this message translates to:
+  /// **'Each phone number must be 10 digits'**
+  String get rrCompanyPhoneTenDigits;
+
+  /// Edit company (RR records): rrCompanyBilty
+  ///
+  /// In en, this message translates to:
+  /// **'Bilty'**
+  String get rrCompanyBilty;
+
+  /// Edit company (RR records): rrCompanyChallan
+  ///
+  /// In en, this message translates to:
+  /// **'Challan'**
+  String get rrCompanyChallan;
+
+  /// Edit company (RR records): rrCompanyInvoice
+  ///
+  /// In en, this message translates to:
+  /// **'Invoice'**
+  String get rrCompanyInvoice;
+
+  /// Edit company (RR records): rrCompanySurgeRate
+  ///
+  /// In en, this message translates to:
+  /// **'Surge charge rate'**
+  String get rrCompanySurgeRate;
 
   /// No description provided for @rrVehiclesFilters.
   ///

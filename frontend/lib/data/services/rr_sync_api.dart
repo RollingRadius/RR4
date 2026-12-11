@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:fleet_management/data/services/api_service.dart';
 
@@ -237,6 +239,124 @@ class RrSyncApi {
   Future<void> deleteRrCompany(String companyId, String etag) async {
     await _apiService.dio.delete('/api/rr/records/companies/$companyId', queryParameters: {'etag': etag});
   }
+
+  // ── Vehicle Edit (RR web's Edit Vehicle, section by section). Each save answers with the vehicle reloaded. ──
+  String _veh(String id) => '/api/rr/records/vehicles/$id';
+
+  Future<Map<String, dynamic>> editRrVehicleVerification(String vehicleId, String verification) async =>
+      _map(await _apiService.dio.patch('${_veh(vehicleId)}/verification', data: {'verification': verification}));
+
+  Future<Map<String, dynamic>> editRrVehicleEngine(String vehicleId, {required String modelId, required String engineNumber, int? makeYear}) async =>
+      _map(await _apiService.dio.patch('${_veh(vehicleId)}/engine',
+          data: {'model_id': modelId, 'engine_number': engineNumber, 'make_year': makeYear}));
+
+  /// [body]: body_type, number_of_wheels, axle_type, carrying_capacity, capacity_unit, body_length_in_feet, body_height_in_feet.
+  Future<Map<String, dynamic>> editRrVehicleBody(String vehicleId, Map<String, dynamic> body) async =>
+      _map(await _apiService.dio.patch('${_veh(vehicleId)}/body', data: body));
+
+  /// The whole list: [{location_type, location_purpose, city_id | state_id}].
+  Future<Map<String, dynamic>> editRrVehicleTravel(String vehicleId, List<Map<String, dynamic>> rows) async =>
+      _map(await _apiService.dio.put('${_veh(vehicleId)}/travel-locations', data: {'rows': rows}));
+
+  /// The whole list: [{worker_id, position: Driver | Helper}].
+  Future<Map<String, dynamic>> editRrVehicleCrew(String vehicleId, List<Map<String, dynamic>> rows) async =>
+      _map(await _apiService.dio.put('${_veh(vehicleId)}/crew', data: {'rows': rows}));
+
+  /// Photos kept (their RR ids) + new photos; up to 6 in all.
+  Future<Map<String, dynamic>> editRrVehicleGallery(String vehicleId, List<String> keepIds, List<String> newPaths) async =>
+      _map(await _apiService.dio.post('${_veh(vehicleId)}/gallery', data: FormData.fromMap({
+        'keep_ids': jsonEncode(keepIds),
+        'files': [for (final p in newPaths) await MultipartFile.fromFile(p)],
+      })));
+
+  /// Add ([index] null, needs [frontPath]) or edit one paper; a side not re-picked keeps its photo via the keep id.
+  Future<Map<String, dynamic>> saveRrVehiclePaper(String vehicleId, {required String idName, required String number, int? index,
+      String? frontKeepId, String? backKeepId, String? frontPath, String? backPath}) async =>
+      _map(await _apiService.dio.post('${_veh(vehicleId)}/papers', data: FormData.fromMap({
+        'id_name': idName, 'number': number,
+        if (index != null) 'index': index,
+        if (frontKeepId != null) 'front_keep_id': frontKeepId,
+        if (backKeepId != null) 'back_keep_id': backKeepId,
+        if (frontPath != null) 'front': await MultipartFile.fromFile(frontPath),
+        if (backPath != null) 'back': await MultipartFile.fromFile(backPath),
+      })));
+
+  /// [expiryDate] as YYYY-MM-DD; new files replace the old ones, none keeps them.
+  Future<Map<String, dynamic>> saveRrVehicleInsurance(String vehicleId, {required String policyNumber, required String insuredByCompanyId,
+      required String expiryDate, required double declaredValue, required String currency, List<String> filePaths = const []}) async =>
+      _map(await _apiService.dio.post('${_veh(vehicleId)}/insurance', data: FormData.fromMap({
+        'policy_number': policyNumber, 'insured_by_company_id': insuredByCompanyId, 'expiry_date': expiryDate,
+        'main_declared_value': declaredValue, 'currency': currency,
+        'files': [for (final p in filePaths) await MultipartFile.fromFile(p)],
+      })));
+
+  // ── Company Edit (RR web's view-company page). Every save answers with the company reloaded (as RR web's page does). ──
+  Map<String, dynamic> _map(Response r) => Map<String, dynamic>.from(r.data as Map);
+  String _co(String id) => '/api/rr/records/companies/$id';
+
+  /// GET /api/rr/records/companies/{id} — every card of RR web's Edit company page.
+  Future<Map<String, dynamic>> getRrCompany(String companyId) async => _map(await _apiService.dio.get(_co(companyId)));
+
+  Future<Map<String, dynamic>> editRrCompanyDetails(String companyId, Map<String, dynamic> body) async =>
+      _map(await _apiService.dio.patch('${_co(companyId)}/details', data: body));
+
+  Future<Map<String, dynamic>> uploadRrCompanyLogo(String companyId, String etag, String filePath) async =>
+      _map(await _apiService.dio.post('${_co(companyId)}/logo',
+          data: FormData.fromMap({'etag': etag, 'file': await MultipartFile.fromFile(filePath)})));
+
+  /// Add or edit one paper; a new paper needs [frontPath]. [removeBack] clears the back photo (RR web: {"photo": null}).
+  Future<Map<String, dynamic>> saveRrCompanyPaper(String companyId, {required String etag, required String idName,
+      required String number, String holder = '', String? frontPath, String? backPath, bool removeBack = false}) async {
+    final form = FormData.fromMap({
+      'etag': etag, 'id_name': idName, 'number': number, 'id_holder_name': holder, 'remove_back': removeBack,
+      if (frontPath != null) 'front': await MultipartFile.fromFile(frontPath),
+      if (backPath != null) 'back': await MultipartFile.fromFile(backPath),
+    });
+    return _map(await _apiService.dio.post('${_co(companyId)}/papers', data: form));
+  }
+
+  Future<Map<String, dynamic>> deleteRrCompanyPaper(String companyId, String idName, String etag) async => _map(
+      await _apiService.dio.delete('${_co(companyId)}/papers/${Uri.encodeComponent(idName)}', queryParameters: {'etag': etag}));
+
+  /// [body]: location_purpose, location_type (City / State), city_id or state_id, address_line_1, pin (+ etag to edit).
+  Future<Map<String, dynamic>> addRrCompanyPlace(String companyId, Map<String, dynamic> body) async =>
+      _map(await _apiService.dio.post('${_co(companyId)}/places', data: body));
+
+  Future<Map<String, dynamic>> editRrCompanyPlace(String companyId, String locationId, Map<String, dynamic> body) async =>
+      _map(await _apiService.dio.patch('${_co(companyId)}/places/$locationId', data: body));
+
+  Future<Map<String, dynamic>> deleteRrCompanyPlace(String companyId, String locationId, String etag) async =>
+      _map(await _apiService.dio.delete('${_co(companyId)}/places/$locationId', queryParameters: {'etag': etag}));
+
+  /// RR web's person lookup for a worker: exact phone, else exact username.
+  Future<List<Map<String, dynamic>>> lookupRrPerson(String q) async {
+    final r = await _apiService.dio.get('/api/rr/records/people/lookup', queryParameters: {'q': q});
+    return ((r.data as Map?)?['items'] as List? ?? []).cast<Map<String, dynamic>>();
+  }
+
+  Future<Map<String, dynamic>> addRrCompanyWorker(String companyId, String locationId, String phoneOrUsername, String position) async =>
+      _map(await _apiService.dio.post('${_co(companyId)}/places/$locationId/workers',
+          data: {'phone_or_username': phoneOrUsername, 'position': position}));
+
+  Future<Map<String, dynamic>> editRrCompanyWorker(String companyId, String workerRecordId,
+          {required String etag, required String workerUserId, required String position}) async =>
+      _map(await _apiService.dio.patch('${_co(companyId)}/workers/$workerRecordId',
+          data: {'etag': etag, 'worker_user_id': workerUserId, 'position': position}));
+
+  Future<Map<String, dynamic>> deleteRrCompanyWorker(String companyId, String workerRecordId, String etag) async =>
+      _map(await _apiService.dio.delete('${_co(companyId)}/workers/$workerRecordId', queryParameters: {'etag': etag}));
+
+  /// The whole list, as RR web sends it: [{number (10 digits), for}].
+  Future<Map<String, dynamic>> saveRrCompanyPhones(String companyId, String etag, List<Map<String, String>> rows) async =>
+      _map(await _apiService.dio.put('${_co(companyId)}/phone-numbers', data: {'etag': etag, 'rows': rows}));
+
+  Future<Map<String, dynamic>> saveRrCompanyBookCounter(String companyId, String etag,
+          {required String bilty, required String challan, required String invoice}) async =>
+      _map(await _apiService.dio.patch('${_co(companyId)}/book-counter',
+          data: {'etag': etag, 'bilty': bilty, 'challan': challan, 'invoice': invoice}));
+
+  Future<Map<String, dynamic>> saveRrCompanySurge(String companyId, String etag, double? rate) async =>
+      _map(await _apiService.dio.patch('${_co(companyId)}/surge-charge', data: {'etag': etag, 'surge_charge_rate': rate}));
 
   /// DELETE /api/rr/records/vehicles/{id} — RR web's vehicle Delete; RR refuses it ("Vehicles can not be deleted", 422 here).
   Future<void> deleteRrVehicle(String vehicleId) async {

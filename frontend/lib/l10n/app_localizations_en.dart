@@ -7379,6 +7379,60 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rrVehicleEditTitle => 'Edit vehicle';
 
   @override
+  String get rrVehicleVerification => 'Verification';
+
+  @override
+  String get rrVehicleSizeRange => 'Length 4 to 64 feet, height 4 to 30 feet';
+
+  @override
+  String get rrVehicleFillStarred => 'Fill every field marked *';
+
+  @override
+  String rrVehicleMakeYearRange(int year) {
+    return 'Make year must be 1900 to $year';
+  }
+
+  @override
+  String get rrVehicleAddCrew => 'Add driver / helper';
+
+  @override
+  String get rrVehiclePhotoKept => 'current photo';
+
+  @override
+  String rrVehiclePaperLength(String range) {
+    return 'Number must be $range characters';
+  }
+
+  @override
+  String get rrVehicleCurrency => 'Currency';
+
+  @override
+  String get rrVehicleInsuranceKeepFiles =>
+      'No new photos: the current ones stay';
+
+  @override
+  String rrVehicleKeepPhoto(int n) {
+    return 'Keep photo $n';
+  }
+
+  @override
+  String rrVehicleNewPhotos(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count new photos',
+      one: '1 new photo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rrVehicleAddPhotos => 'Add photos';
+
+  @override
+  String get rrVehiclePhotosMax => 'Up to 6 photos';
+
+  @override
   String rrVehicleDeleteQuestion(String rc) {
     return 'Delete vehicle $rc in RR web?';
   }
@@ -7432,6 +7486,214 @@ class AppLocalizationsEn extends AppLocalizations {
   String rrCompanyCopiedFrom(String name) {
     return 'Copied from $name: owner, Head Office city and business type. Change the name - RR needs a new one.';
   }
+
+  @override
+  String get rrCompanyEditTitle => 'Edit company';
+
+  @override
+  String rrCompanyLoadFailed(String reason) {
+    return 'Could not open the company: $reason';
+  }
+
+  @override
+  String get rrCompanySaved => 'Saved in RR web';
+
+  @override
+  String get rrCompanyCardProfile => 'Profile';
+
+  @override
+  String get rrCompanyCardPapers => 'Papers';
+
+  @override
+  String get rrCompanyCardPlaces => 'Places';
+
+  @override
+  String get rrCompanyCardPhones => 'Phone numbers';
+
+  @override
+  String get rrCompanyCardBookCounter => 'Book counter';
+
+  @override
+  String get rrCompanyCardSurge => 'Surge charge';
+
+  @override
+  String get rrCompanyFieldName => 'Company name';
+
+  @override
+  String get rrCompanyFieldWebsite => 'Website';
+
+  @override
+  String get rrCompanyFieldEmail => 'Email';
+
+  @override
+  String get rrCompanyFieldBusinessType => 'Business type';
+
+  @override
+  String get rrCompanyFieldFunction => 'Company function';
+
+  @override
+  String get rrCompanyLogo => 'Logo';
+
+  @override
+  String get rrCompanyLogoSet => 'Added';
+
+  @override
+  String get rrCompanyLogoNone => 'None';
+
+  @override
+  String get rrCompanyChangeLogo => 'Change logo';
+
+  @override
+  String get rrCompanyNone => 'None yet';
+
+  @override
+  String get rrCompanyAddPaper => 'Add paper';
+
+  @override
+  String get rrCompanyPaperType => 'Paper';
+
+  @override
+  String get rrCompanyPaperNumber => 'Number';
+
+  @override
+  String get rrCompanyPaperHolder => 'Name on the paper';
+
+  @override
+  String get rrCompanyPaperFront => 'Front photo';
+
+  @override
+  String get rrCompanyPaperBack => 'Back photo';
+
+  @override
+  String rrCompanyPaperPhotos(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count photos',
+      one: '1 photo',
+      zero: 'No photo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rrCompanyPickPhoto => 'Pick photo';
+
+  @override
+  String get rrCompanyPhotoPicked => 'picked';
+
+  @override
+  String get rrCompanyRemoveBack => 'Remove the back photo';
+
+  @override
+  String get rrCompanyFrontMissing => 'Front side file is missing';
+
+  @override
+  String rrCompanyDeletePaperQuestion(String name) {
+    return 'Delete paper $name in RR web?';
+  }
+
+  @override
+  String get rrCompanyAddPlace => 'Add place';
+
+  @override
+  String get rrCompanyPlacePurpose => 'Purpose';
+
+  @override
+  String get rrCompanyPlaceType => 'Place type';
+
+  @override
+  String get rrCompanyPlaceCity => 'City';
+
+  @override
+  String get rrCompanyPlaceState => 'State';
+
+  @override
+  String get rrCompanyPlaceAddress => 'Address';
+
+  @override
+  String get rrCompanyPlacePin => 'Pin code';
+
+  @override
+  String get rrCompanyPickCity => 'Pick the city from the list';
+
+  @override
+  String get rrCompanyPickState => 'Pick the state from the list';
+
+  @override
+  String get rrCompanyDeletePlace => 'Delete place';
+
+  @override
+  String get rrCompanyDeletePlaceQuestion =>
+      'Delete this place in RR web? RR allows it only when the place has no workers.';
+
+  @override
+  String get rrCompanyNoWorkers => 'No workers';
+
+  @override
+  String get rrCompanyAddWorker => 'Add worker';
+
+  @override
+  String get rrCompanyWorkerPerson => 'Phone number or username';
+
+  @override
+  String get rrCompanyWorkerPosition => 'Position';
+
+  @override
+  String get rrCompanyRemoveWorker => 'Remove worker';
+
+  @override
+  String rrCompanyRemoveWorkerQuestion(String name) {
+    return 'Remove $name from this place in RR web?';
+  }
+
+  @override
+  String get rrCompanyPrimary => 'Primary owner';
+
+  @override
+  String get rrPositionOwner => 'Owner';
+
+  @override
+  String get rrPositionManager => 'Manager';
+
+  @override
+  String get rrPositionEmployee => 'Employee';
+
+  @override
+  String get rrPositionDriver => 'Driver';
+
+  @override
+  String get rrPositionHelper => 'Helper';
+
+  @override
+  String get rrCompanyPhoneFor => 'For';
+
+  @override
+  String get rrPhoneForBusiness => 'Business contact';
+
+  @override
+  String get rrPhoneForOwner => 'Company owner';
+
+  @override
+  String get rrPhoneForAlternative => 'Alternative';
+
+  @override
+  String get rrCompanyAddPhone => 'Add phone number';
+
+  @override
+  String get rrCompanyPhoneTenDigits => 'Each phone number must be 10 digits';
+
+  @override
+  String get rrCompanyBilty => 'Bilty';
+
+  @override
+  String get rrCompanyChallan => 'Challan';
+
+  @override
+  String get rrCompanyInvoice => 'Invoice';
+
+  @override
+  String get rrCompanySurgeRate => 'Surge charge rate';
 
   @override
   String get rrVehiclesFilters => 'Filters';

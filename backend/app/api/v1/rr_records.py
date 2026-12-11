@@ -626,3 +626,350 @@ async def delete_rr_company(
     err = body.get("_error")
     msg = (err.get("message") if isinstance(err, dict) else err) or body.get("message") or body.get("statusText") or (resp.text or "")[:200]
     raise HTTPException(status_code=422, detail=f"RR refused the delete: {msg}")
+
+
+# ── Company Edit (RR web's view-company page, md/RR_WEB_SCREENS_ALL_OPTIONS.md 2.4, user 2026-12-10) ─────────────────────────
+def _place(loc: dict) -> dict:
+    def ref(x):
+        return {"id": str(x.get("_id")), "name": x.get("name") or ""} if isinstance(x, dict) and x.get("_id") else None
+    return {
+        "location_id": str(loc.get("_id") or ""), "etag": loc.get("_etag") or "",
+        "location_purpose": loc.get("location_purpose") or "", "location_type": loc.get("location_type") or "",
+        "city": ref(loc.get("city")), "state": ref(loc.get("state")), "country": ref(loc.get("country")),
+        "address_line_1": loc.get("address_line_1") or "", "pin": loc.get("pin") or "",
+        "roles": loc.get("operation_location_roles") or [],
+        "workers": [{"worker_record_id": str(w.get("_id") or ""), "etag": w.get("_etag") or "", "position": w.get("position") or "",
+                     "is_primary": bool(w.get("is_primary")), "person": _person(w.get("worker"))}
+                    for w in loc.get("workers") or []],
+    }
+
+
+def _company_details(c: dict) -> dict:
+    counter = c.get("book_counter") or {}
+    return {
+        "company_id": str(c.get("_id") or ""), "etag": c.get("_etag") or "", "name": c.get("name") or "",
+        "email": c.get("email") or "", "website_address": c.get("website_address") or "",
+        "business_type": c.get("business_type") or "", "company_functions": c.get("company_functions") or "",
+        "source": c.get("source") or "", "created": c.get("_created"), "logo_id": _file_id(c.get("logo")) or None,
+        "public_profile_url": c.get("public_profile_url") or "",
+        "identities": c.get("identities") or [],
+        "places": [_place(loc) for loc in c.get("operation_locations") or []],
+        "phone_numbers": c.get("phone_numbers") or [],
+        "book_counter": {k: counter.get(k) for k in ("bilty", "challan", "invoice")},
+        "surge_charge_rate": c.get("surge_charge_rate"),
+        "created_by": _person(c.get("created_by")), "csr": _person(c.get("csr")),
+        "company_roles": c.get("company_roles") or [],          # RR: CSR / CSR Supervisor (caller's roles) + "PrimaryOwner"
+    }
+
+
+async def _company_record(company_id: str, token: str) -> dict:
+    """RR web's Edit page load: GET get_company_record?company_id= (RR also writes a user_interactions "Visited", as for
+    RR web). RR answers 200 with {"_status": "ERR"} when there is no such company."""
+    body = await _rr_get("get_company_record", token, {"company_id": company_id})
+    if not body or body.get("_status") == "ERR" or not body.get("_id"):
+        raise HTTPException(status_code=404, detail="This company is not in RR web (deleted?)")
+    return body
+
+
+@router.get("/records/companies/{company_id}", summary="One RR web company: every card RR web's Edit company page shows")
+async def get_rr_company(company_id: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _require_rr_session_role(current_user, db)
+    _object_id(company_id, "company_id")
+    token = await _resolve_org_rr_token("", db, current_user)
+    return _company_details(await _company_record(company_id, token))
+
+
+# --- saves (calls as RR web sends them; md + rrbc-web view-company / company-identities / operation-location / worker) ---
+from app.api.v1.rr_sync import _COMPANY_NAME_TAKEN, _rr_company_with_name  # noqa: E402
+
+_LOGO_TYPES = {"image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp"}
+_COMPANY_ID_TYPES = ("GST", "PAN", "FSSAI", "Tax Declaration Slip")
+_BUSINESS_TYPES = Literal["Parcel Sender - Consignor", "Parcel Sender Agent - Consignor Commission Agent",
+                          "Parcel Receiver - Consignee", "Parcel Receiver Agent - Consignee Commission Agent",
+                          "Vehicle Owner", "Vehicle Agent", "Transporter", "Commission Agent", "Driver", "Other"]
+_SURGE_TYPES = {"Parcel Sender - Consignor", "Parcel Sender Agent - Consignor Commission Agent"}
+_EMAIL = re.compile(r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$")         # RR's own (rrbc-api settings.py:8)
+
+
+async def _rr_write(method: str, path: str, token: str, etag: str | None, body: dict | None, action: str, what: str) -> httpx.Response:
+    headers = {"Authorization": f"Bearer {token}"}
+    if etag is not None:
+        headers["If-Match"] = etag
+    try:
+        async with httpx.AsyncClient(verify=settings.RR_SSL_VERIFY, timeout=30) as client:
+            resp = await client.request(method, f"{settings.RR_API_BASE}/{path}", json=body, headers=headers)
+    except Exception as exc:
+        logger.error(f"RR company edit error ({action}): {exc}")
+        raise HTTPException(status_code=502, detail="Could not reach RR web - nothing was saved, try again")
+    if resp.status_code == 401:
+        raise HTTPException(status_code=409, detail="RR login required — ask LP or RR Ops to sign in to RR")
+    if resp.status_code == 412:
+        raise HTTPException(status_code=422, detail=f"This {what} was changed in RR web a moment ago - open the company again and repeat the change")
+    if resp.status_code not in (200, 201, 204):
+        raise _rr_refusal(resp, action)
+    return resp
+
+
+async def _company_ctx(company_id: str, current_user: User, db: Session) -> str:
+    _require_rr_session_role(current_user, db)
+    _object_id(company_id, "company_id")
+    return await _resolve_org_rr_token("", db, current_user)
+
+
+async def _patch_company(company_id: str, token: str, etag: str, section: dict, action: str) -> dict:
+    """RR web's updateOneRecord: PATCH companies/{id}, body = the section + _id, If-Match = the company's loaded _etag.
+    Then the page reloads get_company_record (so do we)."""
+    await _rr_write("PATCH", f"companies/{company_id}", token, etag, {**section, "_id": company_id}, action, "company")
+    return _company_details(await _company_record(company_id, token))
+
+
+class CompanyDetailsEdit(BaseModel):
+    etag: str = Field(min_length=1)
+    name: str = Field(min_length=1, max_length=100)
+    website_address: str = Field("", max_length=200)
+    email: str = Field("", max_length=200)
+    business_type: _BUSINESS_TYPES | None = None
+    company_functions: Literal["Insurance Provider", "Engine Maker", "User Company"] | None = None   # one value in RR
+
+
+@router.patch("/records/companies/{company_id}/details", summary="Edit company: Profile details (name, website, email, type, functions)")
+async def edit_company_details(company_id: str, body: CompanyDetailsEdit, current_user: User = Depends(get_current_user),
+                               db: Session = Depends(get_db)):
+    token = await _company_ctx(company_id, current_user, db)
+    name = " ".join(body.name.split())
+    email = body.email.replace(" ", "")
+    if email and not _EMAIL.match(email):
+        raise HTTPException(status_code=422, detail="Invalid email")
+    found = await _rr_company_with_name(name, token)                 # RR web's name check (any case), not the company itself
+    if found and str(found.get("_id")) != company_id:
+        raise HTTPException(status_code=422, detail=_COMPANY_NAME_TAKEN)
+    section = {"name": name, "website_address": body.website_address.replace(" ", ""), "email": email or None,
+               "business_type": body.business_type or None}
+    if body.company_functions is not None:                           # RR web always sends the current value
+        section["company_functions"] = body.company_functions
+    return await _patch_company(company_id, token, body.etag, section, "saving the company details")
+
+
+@router.post("/records/companies/{company_id}/logo", summary="Edit company: logo (POST files, then PATCH companies {logo})")
+async def edit_company_logo(company_id: str, etag: str = Form(..., min_length=1), file: UploadFile = File(...),
+                            current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    token = await _company_ctx(company_id, current_user, db)
+    file_id = await _upload(token, file, _LOGO_TYPES)
+    return await _patch_company(company_id, token, etag, {"logo": file_id}, "saving the logo")
+
+
+async def _company_identities(company_id: str, token: str) -> list[dict]:
+    """RR web's paper dialog reads the papers unembedded (photos as plain ids) and sends the whole list back."""
+    body = await _rr_get("companies", token, {"where": json.dumps({"_id": company_id}), "projection": json.dumps({"identities": 1})})
+    items = body.get("_items") or []
+    return list((items[0] if items else {}).get("identities") or [])
+
+
+@router.post("/records/companies/{company_id}/papers", summary="Edit company: add or edit one paper (GST / PAN / FSSAI / Tax Declaration Slip)")
+async def edit_company_paper(
+    company_id: str,
+    etag: str = Form(..., min_length=1),
+    id_name: Literal["GST", "PAN", "FSSAI", "Tax Declaration Slip"] = Form(...),
+    number: str = Form(..., min_length=1, max_length=20),
+    id_holder_name: str = Form("", max_length=200),
+    remove_back: bool = Form(False),
+    front: UploadFile | None = File(None),
+    back: UploadFile | None = File(None),
+    current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    """RR web's identities dialog: the number upper-cased; each type once (the dialog hides used types); front photo needed
+    for a new paper; files first to /files; PATCH companies {identities: whole list}. RR's own number rules are checked
+    here first so no file is uploaded for a paper RR would refuse."""
+    token = await _company_ctx(company_id, current_user, db)
+    number = number.strip().upper()
+    rules = {"PAN": (re.fullmatch(r"[A-Z]{5}[0-9]{4}[A-Z]", number), "Invalid PAN number (5 letters, 4 digits, 1 letter)"),
+             "GST": (len(number) == 15, "GST number length must be 15"),
+             "FSSAI": (re.fullmatch(r"\d{14}", number), "FSSAI number must be 14 digits"),
+             "Tax Declaration Slip": (len(number) <= 10, "Tax Declaration Slip number can be at most 10 characters")}
+    ok, why = rules[id_name]
+    if not ok:
+        raise HTTPException(status_code=422, detail=why)
+    papers = await _company_identities(company_id, token)
+    mine = next((p for p in papers if p.get("id_name") == id_name), None)
+    if mine is None and front is None:
+        raise HTTPException(status_code=422, detail="Front side file is missing")
+    photos = {ph.get("side"): ph.get("photo") for ph in (mine or {}).get("photos") or [] if isinstance(ph, dict)}
+    if front is not None:
+        photos["Front"] = await _upload(token, front, _PAPER_TYPES)
+    if back is not None:
+        photos["Back"] = await _upload(token, back, _PAPER_TYPES)
+    elif remove_back and "Back" in photos:
+        photos["Back"] = None                                        # RR web: a removed side becomes {"photo": null}
+    item = {"id_name": id_name, "number": number, "id_holder_name": id_holder_name.strip(),
+            "photos": [{"photo": photos[s], "side": s} for s in ("Front", "Back") if s in photos]}
+    papers = [item if p.get("id_name") == id_name else p for p in papers] if mine else papers + [item]
+    return await _patch_company(company_id, token, etag, {"identities": papers}, "saving the paper")
+
+
+@router.delete("/records/companies/{company_id}/papers/{id_name}", summary="Edit company: delete one paper")
+async def delete_company_paper(company_id: str, id_name: str, etag: str = Query(..., min_length=1),
+                               current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    token = await _company_ctx(company_id, current_user, db)
+    papers = await _company_identities(company_id, token)
+    left = [p for p in papers if p.get("id_name") != id_name]
+    if len(left) == len(papers):
+        raise HTTPException(status_code=404, detail="This paper is not on the company")
+    return await _patch_company(company_id, token, etag, {"identities": left}, "deleting the paper")
+
+
+class PlaceEdit(BaseModel):
+    location_purpose: Literal["Operational Location", "Head Office", "Branch", "Warehouse", "Other"] = "Operational Location"
+    location_type: Literal["City", "State"]
+    city_id: str | None = None
+    state_id: str | None = None
+    address_line_1: str = Field("", max_length=200)
+    pin: str = Field("", max_length=7)
+    etag: str | None = None                                          # the place's own _etag (edit only)
+
+
+def _place_body(company_id: str, body: PlaceEdit) -> dict:
+    if body.pin and not re.fullmatch(r"[1-9][0-9]{2}\s?[0-9]{3}", body.pin):
+        raise HTTPException(status_code=422, detail="Pin code must be 6 digits")
+    out = {"location_purpose": body.location_purpose, "location_type": body.location_type,
+           "address_line_1": body.address_line_1.strip(), "pin": body.pin.strip(), "company": company_id}
+    if body.location_type == "City":
+        out.update(city=_object_id(body.city_id, "city_id") or _missing("city"), state=None)
+    else:
+        out.update(state=_object_id(body.state_id, "state_id") or _missing("state"), city=None)
+    return out
+
+
+def _missing(what: str):
+    raise HTTPException(status_code=422, detail=f"Pick the {what} from the list")
+
+
+@router.post("/records/companies/{company_id}/places", summary="Edit company: add a place (POST operation_locations)")
+async def add_company_place(company_id: str, body: PlaceEdit, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    token = await _company_ctx(company_id, current_user, db)
+    await _rr_write("POST", "operation_locations", token, None, _place_body(company_id, body), "adding the place", "place")
+    return _company_details(await _company_record(company_id, token))
+
+
+@router.patch("/records/companies/{company_id}/places/{location_id}", summary="Edit company: edit a place (PATCH operation_locations)")
+async def edit_company_place(company_id: str, location_id: str, body: PlaceEdit, current_user: User = Depends(get_current_user),
+                             db: Session = Depends(get_db)):
+    token = await _company_ctx(company_id, current_user, db)
+    _object_id(location_id, "location_id")
+    if not body.etag:
+        raise HTTPException(status_code=422, detail="etag is required")
+    await _rr_write("PATCH", f"operation_locations/{location_id}", token, body.etag,
+                    {**_place_body(company_id, body), "_id": location_id}, "saving the place", "place")
+    return _company_details(await _company_record(company_id, token))
+
+
+@router.delete("/records/companies/{company_id}/places/{location_id}", summary="Edit company: delete a place (RR: only without workers)")
+async def delete_company_place(company_id: str, location_id: str, etag: str = Query(..., min_length=1),
+                               current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    token = await _company_ctx(company_id, current_user, db)
+    _object_id(location_id, "location_id")
+    await _rr_write("DELETE", f"operation_locations/{location_id}", token, etag, None, "deleting the place", "place")
+    return _company_details(await _company_record(company_id, token))
+
+
+_POSITIONS = Literal["Owner", "Manager", "Employee", "Driver", "Helper"]
+
+
+class WorkerAdd(BaseModel):
+    phone_or_username: str = Field(min_length=1, max_length=10)      # RR web's box takes at most 10 characters
+    position: _POSITIONS = "Employee"
+
+
+class WorkerEdit(BaseModel):
+    etag: str = Field(min_length=1)                                  # the worker record's own _etag
+    worker_user_id: str
+    position: _POSITIONS
+
+
+@router.get("/records/people/lookup", summary="RR web's worker person lookup: exact phone, else exact username (any case)")
+async def lookup_rr_person(q: str = Query(..., min_length=1, max_length=10), current_user: User = Depends(get_current_user),
+                           db: Session = Depends(get_db)):
+    _require_rr_session_role(current_user, db)
+    token = await _resolve_org_rr_token("", db, current_user)
+    body = await _rr_get("users/get_user_by_phone", token, {"phone_number": q.strip(), "username": q.strip()})
+    return {"items": [p for p in (_person(u) for u in body.get("_items") or []) if p]}
+
+
+@router.post("/records/companies/{company_id}/places/{location_id}/workers", summary="Edit company: add a worker (POST workers)")
+async def add_company_worker(company_id: str, location_id: str, body: WorkerAdd, current_user: User = Depends(get_current_user),
+                             db: Session = Depends(get_db)):
+    token = await _company_ctx(company_id, current_user, db)
+    _object_id(location_id, "location_id")
+    found = (await _rr_get("users/get_user_by_phone", token, {"phone_number": body.phone_or_username.strip(),
+                                                                "username": body.phone_or_username.strip()})).get("_items") or []
+    if not found:
+        raise HTTPException(status_code=422, detail="No users found.")
+    await _rr_write("POST", "workers", token, None, {"worker": str(found[0]["_id"]), "position": body.position,
+                                                     "operation_location": location_id}, "adding the worker", "worker")
+    return _company_details(await _company_record(company_id, token))
+
+
+@router.patch("/records/companies/{company_id}/workers/{worker_record_id}", summary="Edit company: change a worker's position")
+async def edit_company_worker(company_id: str, worker_record_id: str, body: WorkerEdit, current_user: User = Depends(get_current_user),
+                              db: Session = Depends(get_db)):
+    token = await _company_ctx(company_id, current_user, db)
+    _object_id(worker_record_id, "worker_record_id")
+    await _rr_write("PATCH", f"workers/{worker_record_id}", token, body.etag,
+                    {"worker": _object_id(body.worker_user_id, "worker_user_id"), "position": body.position, "_id": worker_record_id},
+                    "saving the worker", "worker")
+    return _company_details(await _company_record(company_id, token))
+
+
+@router.delete("/records/companies/{company_id}/workers/{worker_record_id}", summary="Edit company: remove a worker (RR sets date_of_leaving)")
+async def delete_company_worker(company_id: str, worker_record_id: str, etag: str = Query(..., min_length=1),
+                                current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    token = await _company_ctx(company_id, current_user, db)
+    _object_id(worker_record_id, "worker_record_id")
+    await _rr_write("DELETE", f"workers/{worker_record_id}", token, etag, None, "removing the worker", "worker")
+    return _company_details(await _company_record(company_id, token))
+
+
+class PhoneRow(BaseModel):
+    number: str = Field(pattern=r"^\d{10}$")
+    for_: Literal["Business Contact", "Company Owner", "Alternative"] = Field(alias="for")
+
+
+class PhonesEdit(BaseModel):
+    etag: str = Field(min_length=1)
+    rows: list[PhoneRow] = Field(max_length=20)
+
+
+@router.put("/records/companies/{company_id}/phone-numbers", summary="Edit company: phone numbers (whole list, +91)")
+async def edit_company_phones(company_id: str, body: PhonesEdit, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    token = await _company_ctx(company_id, current_user, db)
+    rows = [{"country_phone_code": 91, "number": int(r.number), "for": r.for_} for r in body.rows]   # RR's schema: integers
+    return await _patch_company(company_id, token, body.etag, {"phone_numbers": rows}, "saving the phone numbers")
+
+
+class BookCounterEdit(BaseModel):
+    etag: str = Field(min_length=1)
+    bilty: str = Field("", max_length=10)
+    challan: str = Field("", max_length=10)
+    invoice: str = Field("", max_length=30)
+
+
+@router.patch("/records/companies/{company_id}/book-counter", summary="Edit company: book counter (bilty / challan / invoice)")
+async def edit_company_book_counter(company_id: str, body: BookCounterEdit, current_user: User = Depends(get_current_user),
+                                    db: Session = Depends(get_db)):
+    token = await _company_ctx(company_id, current_user, db)
+    # RR web's exact keys ("book_counter.bilty" ...); RR accepts them and keeps book_counter.trip (checked on the local copy)
+    section = {f"book_counter.{k}": (getattr(body, k).strip() or None) for k in ("bilty", "challan", "invoice")}
+    return await _patch_company(company_id, token, body.etag, section, "saving the book counter")
+
+
+class SurgeEdit(BaseModel):
+    etag: str = Field(min_length=1)
+    surge_charge_rate: float | None = Field(None, ge=0)
+
+
+@router.patch("/records/companies/{company_id}/surge-charge", summary="Edit company: surge charge rate (consignor types only)")
+async def edit_company_surge(company_id: str, body: SurgeEdit, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    token = await _company_ctx(company_id, current_user, db)
+    now = await _rr_get(f"companies/{company_id}", token, {"projection": json.dumps({"business_type": 1})})   # plain read, writes nothing
+    if now.get("business_type") not in _SURGE_TYPES:
+        raise HTTPException(status_code=422, detail="Surge charge is only for consignor companies")
+    return await _patch_company(company_id, token, body.etag, {"surge_charge_rate": body.surge_charge_rate}, "saving the surge charge")

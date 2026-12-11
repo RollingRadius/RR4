@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:fleet_management/l10n/app_localizations.dart';
 import 'package:fleet_management/presentation/screens/logistic_partner/rr_quick_add/add_rr_company_screen.dart';
+import 'package:fleet_management/presentation/screens/logistic_partner/rr_records/rr_company_edit_screen.dart';
 import 'package:fleet_management/presentation/screens/logistic_partner/rr_records/rr_records_ui.dart';
 import 'package:fleet_management/presentation/widgets/rr_login_dialog.dart';
 import 'package:fleet_management/providers/auth_provider.dart';
@@ -111,6 +112,13 @@ class _RrCompaniesScreenState extends ConsumerState<RrCompaniesScreen> {
     if (created != null && mounted) _reload();
   }
 
+  /// RR web's Edit: the Edit company page (every card); the list shows the changes when it comes back.
+  Future<void> _edit(Map<String, dynamic> c) async {
+    await Navigator.of(context)
+        .push<void>(MaterialPageRoute(builder: (_) => RrCompanyEditScreen(companyId: c['company_id'] as String)));
+    if (mounted) _reload();
+  }
+
   /// RR web's Clone: the Add form filled from this company; saved as a new company with a new name.
   Future<void> _clone(Map<String, dynamic> c) async {
     final created =
@@ -164,6 +172,15 @@ class _RrCompaniesScreenState extends ConsumerState<RrCompaniesScreen> {
         backgroundColor: RrTone.blue,
         foregroundColor: Colors.white,
       ),
+      floatingActionButton: FloatingActionButton.extended(
+        // bottom right (user 2026-12-10)
+        onPressed: _add,
+        backgroundColor: RrTone.orange,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.apartment_outlined, size: 20), // user's pick 2026-12-10: building icon + text
+        label: Text(l10n.lpDashAddCompany, style: RrTone.title(size: 13.5, color: Colors.white)),
+        extendedPadding: const EdgeInsets.symmetric(horizontal: 16),
+      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -200,16 +217,6 @@ class _RrCompaniesScreenState extends ConsumerState<RrCompaniesScreen> {
               clearTooltip: l10n.commonClose,
             ),
           ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton.icon(
-              onPressed: _add,
-              style: FilledButton.styleFrom(backgroundColor: RrTone.orange, visualDensity: VisualDensity.compact),
-              icon: const Icon(Icons.add, size: 18),
-              label: Text(l10n.lpDashAddCompany, style: RrTone.title(size: 13.5, color: Colors.white)),
-            ),
-          ),
         ]),
       );
 
@@ -227,7 +234,7 @@ class _RrCompaniesScreenState extends ConsumerState<RrCompaniesScreen> {
     }
     if (_items.isEmpty) return _loading ? const SizedBox.shrink() : message(l10n.rrCompaniesNoneMatch);
     return ListView.separated(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.only(bottom: 96), // room for the Add Company button
       itemCount: _items.length + 2,
       separatorBuilder: (_, i) => i == 0 || i >= _items.length
           ? const SizedBox.shrink()
@@ -263,29 +270,33 @@ class _RrCompaniesScreenState extends ConsumerState<RrCompaniesScreen> {
           padding: const EdgeInsets.only(top: 3),
           child: Text(text, style: RrTone.body(size: 12.5), maxLines: 2, overflow: TextOverflow.ellipsis),
         );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 0, 12),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(c['name'] as String? ?? '', style: RrTone.title(size: 14.5), maxLines: 2, overflow: TextOverflow.ellipsis),
-            if (type.isNotEmpty) line(type),
-            if (places.isNotEmpty) line(l10n.rrCompanyPlaces(places)),
-            if (workers.isNotEmpty) line(l10n.rrCompanyWorkers(workers)),
-            if (createdBy.isNotEmpty) line(l10n.rrCompanyCreatedBy(createdBy)),
-            if (csr.isNotEmpty) line(l10n.rrCompanyCsr(csr)),
-            if (when.isNotEmpty) line(when),
-          ]),
-        ),
-        PopupMenuButton<String>(
-          icon: const Icon(Icons.more_vert, color: RrTone.slate),
-          onSelected: (a) => a == 'clone' ? _clone(c) : _delete(c),
-          itemBuilder: (_) => [
-            PopupMenuItem(value: 'clone', child: Text(l10n.rrRecordsClone)),
-            PopupMenuItem(value: 'delete', child: Text(l10n.commonDelete, style: const TextStyle(color: RrTone.error))),
-          ],
-        ),
-      ]),
+    return InkWell(
+      onTap: () => _edit(c), // a row opens Edit company, like the Vehicles list
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 0, 12),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(c['name'] as String? ?? '', style: RrTone.title(size: 14.5), maxLines: 2, overflow: TextOverflow.ellipsis),
+              if (type.isNotEmpty) line(type),
+              if (places.isNotEmpty) line(l10n.rrCompanyPlaces(places)),
+              if (workers.isNotEmpty) line(l10n.rrCompanyWorkers(workers)),
+              if (createdBy.isNotEmpty) line(l10n.rrCompanyCreatedBy(createdBy)),
+              if (csr.isNotEmpty) line(l10n.rrCompanyCsr(csr)),
+              if (when.isNotEmpty) line(when),
+            ]),
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert, color: RrTone.slate),
+            onSelected: (a) => switch (a) { 'edit' => _edit(c), 'clone' => _clone(c), _ => _delete(c) },
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'edit', child: Text(l10n.commonEdit)),
+              PopupMenuItem(value: 'clone', child: Text(l10n.rrRecordsClone)),
+              PopupMenuItem(value: 'delete', child: Text(l10n.commonDelete, style: const TextStyle(color: RrTone.error))),
+            ],
+          ),
+        ]),
+      ),
     );
   }
 
