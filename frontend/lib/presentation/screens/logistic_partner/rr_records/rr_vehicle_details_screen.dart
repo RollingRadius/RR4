@@ -119,7 +119,10 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
             if (ctx.mounted) set(() => err = m);
           };
           return Padding(
-            padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
+            // above the keyboard, or above the phone's navigation bar when the keyboard is closed (user's phone 2026-12-11)
+            padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + (MediaQuery.of(ctx).viewInsets.bottom > 0
+                ? MediaQuery.of(ctx).viewInsets.bottom
+                : MediaQuery.of(ctx).viewPadding.bottom)),
             child: SingleChildScrollView(
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
                 Text(title, style: RrTone.title(size: 17)),
