@@ -212,7 +212,8 @@ class _AddRrCompanyScreenState extends ConsumerState<AddRrCompanyScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(l10n.rrQuickAddCompanyTitle, style: _manrope(size: 17, color: Colors.white)), backgroundColor: _rrBlue),
       body: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+              // last button above the phone's navigation bar (user's phone 2026-12-11)
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.viewPaddingOf(context).bottom),
               child: Form(
                 key: _formKey,
                 child: Column(

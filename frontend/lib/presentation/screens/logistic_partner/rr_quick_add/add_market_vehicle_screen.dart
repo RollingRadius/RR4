@@ -348,7 +348,8 @@ class _AddMarketVehicleScreenState extends ConsumerState<AddMarketVehicleScreen>
       appBar: AppBar(title: Text(l10n.rrQuickAddMarketTitle, style: _manrope(size: 17, color: Colors.white)), backgroundColor: _rrBlue),
       body: SingleChildScrollView(
               controller: _scrollCtrl,
-              padding: const EdgeInsets.all(16),
+              // last button above the phone's navigation bar (user's phone 2026-12-11)
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.viewPaddingOf(context).bottom),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
