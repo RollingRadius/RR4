@@ -93,17 +93,31 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
     }
   }
 
-  void _say(String text, {bool error = false}) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text), backgroundColor: error ? RrTone.error : null, behavior: SnackBarBehavior.floating));
+  /// While an edit sheet is open its errors show inside it (a snack bar would be hidden behind the sheet; user 2026-12-11).
+  void Function(String)? _sheetError;
 
-  Future<void> _sheet(String title, Widget Function(StateSetter set) body, Future<bool> Function() onSave) => showModalBottomSheet<void>(
+  void _say(String text, {bool error = false}) {
+    if (error && _sheetError != null) {
+      _sheetError!(text);
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text), backgroundColor: error ? RrTone.error : null, behavior: SnackBarBehavior.floating));
+  }
+
+  Future<void> _sheet(String title, Widget Function(StateSetter set) body, Future<bool> Function() onSave) {
+    String? err;
+    return showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
         showDragHandle: true,
         backgroundColor: Colors.white,
         builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
           final l10n = AppLocalizations.of(ctx);
+          _sheetError = (m) {
+            if (ctx.mounted) set(() => err = m);
+          };
           return Padding(
             padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
             child: SingleChildScrollView(
@@ -111,7 +125,18 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
                 Text(title, style: RrTone.title(size: 17)),
                 const SizedBox(height: 16),
                 body(set),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
+                if (err != null)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                    decoration: BoxDecoration(color: const Color(0xFFFDECEA), borderRadius: BorderRadius.circular(10)),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Icon(Icons.error_outline, color: RrTone.error, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(err!, style: RrTone.body(size: 13.5, color: RrTone.error, weight: FontWeight.w600))),
+                    ]),
+                  ),
                 Row(children: [
                   const Spacer(),
                   TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.commonCancel)),
@@ -119,6 +144,7 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
                   FilledButton(
                     style: FilledButton.styleFrom(backgroundColor: RrTone.orange),
                     onPressed: () async {
+                      set(() => err = null);
                       if (await onSave() && ctx.mounted) Navigator.pop(ctx);
                     },
                     child: Text(l10n.commonSave),
@@ -128,7 +154,8 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
             ),
           );
         }),
-      );
+      ).whenComplete(() => _sheetError = null);
+  }
 
   InputDecoration _dec(String label) =>
       InputDecoration(labelText: label, isDense: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)));
@@ -234,12 +261,13 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
       ]);
     }, () async {
       final c = int.tryParse(cap.text), l = int.tryParse(len.text), h = int.tryParse(hei.text);
-      if (c == null || c < 100 || c > 70000) {
-        _say(l10n.rrVehicleCapacityRange, error: true);
-        return false;
-      }
-      if (l == null || l < 4 || l > 64 || h == null || h < 4 || h > 30) {
-        _say(l10n.rrVehicleSizeRange, error: true);
+      final problems = [                                          // RR's vehicle body rules (rrbc-api schema)
+        if (c == null || c < 100 || c > 70000) l10n.rrCheckCapacity,
+        if (l == null || l < 4 || l > 64) l10n.rrCheckLength,
+        if (h == null || h < 4 || h > 30) l10n.rrCheckHeight,
+      ];
+      if (problems.isNotEmpty) {
+        _say(problems.join(String.fromCharCode(10)), error: true);
         return false;
       }
       return _save(() => api.editRrVehicleBody(_id, {
@@ -279,13 +307,14 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
               TextField(controller: year, decoration: _dec(l10n.rrVehicleMakeYear), keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)]),
             ]), () async {
-      if (modelId == null || number.text.trim().isEmpty) {
-        _say(l10n.rrVehicleFillStarred, error: true);
-        return false;
-      }
       final y = int.tryParse(year.text);
-      if (year.text.isNotEmpty && (y == null || y < 1900 || y > DateTime.now().year)) {
-        _say(l10n.rrVehicleMakeYearRange(DateTime.now().year), error: true);
+      final problems = [
+        if (modelId == null) model.text.trim().isEmpty ? l10n.rrCheckModelEnter : l10n.rrCheckModelPick,
+        if (number.text.trim().isEmpty) l10n.rrCheckEngineNumber,
+        if (year.text.isNotEmpty && (y == null || y < 1900 || y > DateTime.now().year)) l10n.rrVehicleMakeYearRange(DateTime.now().year),
+      ];
+      if (problems.isNotEmpty) {
+        _say(problems.join(String.fromCharCode(10)), error: true);
         return false;
       }
       return _save(() => api.editRrVehicleEngine(_id, modelId: modelId!, engineNumber: number.text.trim(), makeYear: y));
@@ -346,11 +375,17 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
                     onPressed: () => set(() => rows.add(_TravelRow())), icon: const Icon(Icons.add), label: Text(l10n.rrVehicleAddLocation)),
               ),
             ]), () async {
-      for (final r in rows) {
-        if (r.placeId == null) {
-          _say(r.type == 'City' ? l10n.rrVehicleSelectCity : l10n.rrVehicleSelectState, error: true);
-          return false;
-        }
+      final seen = <String>{};
+      final problems = [
+        for (var i = 0; i < rows.length; i++)
+          if (rows[i].placeId == null)
+            rows[i].type == 'City' ? l10n.rrCheckRowCity(i + 1) : l10n.rrCheckRowState(i + 1)
+          else if (!seen.add('${rows[i].type}${rows[i].placeId}'))
+            l10n.rrCheckRowTwice(i + 1),
+      ];
+      if (problems.isNotEmpty) {
+        _say(problems.join(String.fromCharCode(10)), error: true);
+        return false;
       }
       return _save(() => api.editRrVehicleTravel(_id, [
             for (final r in rows)
@@ -410,8 +445,16 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
                     label: Text(l10n.rrVehicleAddCrew)),
               ),
             ]), () async {
-      if (rows.any((r) => r.personId == null)) {
-        _say(l10n.rrVehicleFillStarred, error: true);
+      final seen = <String>{};
+      final problems = [
+        for (var i = 0; i < rows.length; i++)
+          if (rows[i].personId == null)
+            rows[i].ctrl.text.trim().isEmpty ? l10n.rrCheckPersonEnter(i + 1) : l10n.rrCheckPersonPick(i + 1)
+          else if (!seen.add(rows[i].personId!))
+            l10n.rrCheckPersonTwice(i + 1),
+      ];
+      if (problems.isNotEmpty) {
+        _say(problems.join(String.fromCharCode(10)), error: true);
         return false;
       }
       return _save(() => api.editRrVehicleCrew(_id, [for (final r in rows) {'worker_id': r.personId, 'position': r.position}]));
@@ -433,13 +476,20 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
         ((paper?['photos'] as List? ?? []).cast<Map>().where((p) => (p['side'] ?? 'Front') == side).firstOrNull)?['file_id'] as String?;
     final frontKeep = keep('Front'), backKeep = keep('Back');
     String? front, back;
-    Widget photo(String label, String? picked, bool has, VoidCallback onPick) => Row(children: [
-          Expanded(
-              child: Text(
-                  picked != null ? '$label: ${l10n.rrCompanyPhotoPicked}' : has ? '$label: ${l10n.rrVehiclePhotoKept}' : label,
-                  style: RrTone.body(size: 13.5))),
-          TextButton.icon(onPressed: onPick, icon: const Icon(Icons.photo_outlined), label: Text(l10n.rrCompanyPickPhoto)),
-        ]);
+    Widget photo(String label, String? picked, String? keepId, VoidCallback onPick) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(children: [
+            if (picked != null || keepId != null) ...[
+              RrPhotoThumb(key: ValueKey(picked ?? keepId), path: picked, rrFileId: picked == null ? keepId : null),
+              const SizedBox(width: 12),
+            ],
+            Expanded(
+                child: Text(
+                    picked != null ? '$label: ${l10n.rrCompanyPhotoPicked}' : keepId != null ? '$label: ${l10n.rrVehiclePhotoKept}' : label,
+                    style: RrTone.body(size: 13.5))),
+            TextButton.icon(onPressed: onPick, icon: const Icon(Icons.photo_outlined), label: Text(l10n.rrCompanyPickPhoto)),
+          ]),
+        );
     await _sheet(paper == null ? l10n.rrCompanyAddPaper : '${l10n.commonEdit}: ${paper['id_name']}', (set) {
       final lim = _paperLimits[type] ?? (1, 20);
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -448,11 +498,11 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
         TextField(controller: number, decoration: _dec('${l10n.rrCompanyPaperNumber} *'), textCapitalization: TextCapitalization.characters,
             inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')), LengthLimitingTextInputFormatter(lim.$2)]),
         const SizedBox(height: 8),
-        photo('${l10n.rrCompanyPaperFront} *', front, frontKeep != null, () async {
+        photo('${l10n.rrCompanyPaperFront} *', front, frontKeep, () async {
           final p = await _pickPhoto();
           if (p != null) set(() => front = p);
         }),
-        photo(l10n.rrCompanyPaperBack, back, backKeep != null, () async {
+        photo(l10n.rrCompanyPaperBack, back, backKeep, () async {
           final p = await _pickPhoto();
           if (p != null) set(() => back = p);
         }),
@@ -461,12 +511,17 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
       if (type == null) return false;
       final n = number.text.trim().toUpperCase();
       final lim = _paperLimits[type]!;
-      if (n.length < lim.$1 || n.length > lim.$2) {
-        _say(l10n.rrVehiclePaperLength(lim.$1 == lim.$2 ? '${lim.$1}' : '${lim.$1}-${lim.$2}'), error: true);
-        return false;
-      }
-      if (front == null && frontKeep == null) {
-        _say(l10n.rrCompanyFrontMissing, error: true);
+      final problems = [
+        if (n.isEmpty)
+          l10n.rrCheckNumber
+        else if (n.length < lim.$1 || n.length > lim.$2)
+          l10n.rrVehiclePaperLength(lim.$1 == lim.$2 ? '${lim.$1}' : '${lim.$1}-${lim.$2}')
+        else if (type == 'Registration Certificate' && (RegExp(r'^[A-Z]+$').hasMatch(n) || RegExp(r'^\d+$').hasMatch(n)))
+          l10n.rrCheckRc,                                         // RR's own RC rule: letters AND digits
+        if (front == null && frontKeep == null) l10n.rrCompanyFrontMissing,
+      ];
+      if (problems.isNotEmpty) {
+        _say(problems.join(String.fromCharCode(10)), error: true);
         return false;
       }
       return _save(() => ref.read(rrSyncApiProvider).saveRrVehiclePaper(_id,
@@ -484,7 +539,7 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
     String? companyId = (ins['insured_by'] as Map?)?['id'] as String?;
     final company = TextEditingController(text: (ins['insured_by'] as Map?)?['name'] as String? ?? '');
     final value = TextEditingController(text: _num(ins['main_declared_value']));
-    String currency = ins['currency'] as String? ?? 'INR';
+    const currency = 'INR';                                       // INR only (user 2026-12-11; RR web lists INR / USD)
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     DateTime? expiry = rrInsuranceDay(ins['expiry_date']);
@@ -526,9 +581,18 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
                 const SizedBox(width: 10),
                 Expanded(
                     flex: 2,
-                    child: _drop<String>(l10n.rrVehicleCurrency, currency, const ['INR', 'USD'], (v) => v, (v) => set(() => currency = v ?? currency))),
+                    child: InputDecorator(decoration: _dec(l10n.rrVehicleCurrency), child: Text(currency, style: RrTone.body(size: 15, color: RrTone.ink)))),
               ]),
               const SizedBox(height: 8),
+              if (files.isNotEmpty)
+                Wrap(spacing: 10, runSpacing: 10, children: [
+                  for (final f in files) RrPhotoThumb(key: ValueKey(f), path: f, onRemove: () => set(() => files = [...files]..remove(f))),
+                ])
+              else if (ins['photo_ids'] is List && (ins['photo_ids'] as List).isNotEmpty)
+                Wrap(spacing: 10, runSpacing: 10, children: [
+                  for (final id in (ins['photo_ids'] as List).cast<String>()) RrPhotoThumb(key: ValueKey(id), rrFileId: id),
+                ]),
+              const SizedBox(height: 4),
               Row(children: [
                 Expanded(
                     child: Text(files.isEmpty ? l10n.rrVehicleInsuranceKeepFiles : l10n.rrVehiclePhotoCount(files.length),
@@ -543,15 +607,22 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
                 ),
               ]),
             ]), () async {
+      // RR web's insurance form: every field required, the company picked from RR's list, the end date today or later.
       final v = double.tryParse(value.text.trim());
-      if (policy.text.trim().isEmpty || companyId == null || expiry == null || v == null) {
-        _say(l10n.rrVehicleFillStarred, error: true);
+      final missing = [
+        if (policy.text.trim().isEmpty) l10n.rrInsuranceNeedPolicy,
+        if (companyId == null) company.text.trim().isEmpty ? l10n.rrInsuranceNeedCompany : l10n.rrInsurancePickCompany,
+        if (expiry == null) l10n.rrInsuranceNeedDate,
+        if (v == null) l10n.rrInsuranceNeedValue,
+      ];
+      if (missing.isNotEmpty) {
+        _say(missing.join(String.fromCharCode(10)), error: true);
         return false;
       }
       final d = expiry!;
       final day = '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
       return _save(() => api.saveRrVehicleInsurance(_id,
-          policyNumber: policy.text.trim(), insuredByCompanyId: companyId!, expiryDate: day, declaredValue: v, currency: currency,
+          policyNumber: policy.text.trim(), insuredByCompanyId: companyId!, expiryDate: day, declaredValue: v!, currency: currency,
           filePaths: files));
     });
   }
@@ -565,12 +636,18 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
     await _sheet(
         l10n.rrVehicleSectionPhotos,
         (set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              for (var i = 0; i < all.length; i++)
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: keep.contains(all[i]),
-                  onChanged: (v) => set(() => v == true ? keep.add(all[i]) : keep.remove(all[i])),
-                  title: Text(l10n.rrVehicleKeepPhoto(i + 1), style: RrTone.body(size: 13.5, color: RrTone.ink)),
+              Wrap(spacing: 12, runSpacing: 12, children: [
+                for (final id in keep)
+                  Semantics(
+                    label: l10n.rrVehicleKeepPhoto(all.indexOf(id) + 1),
+                    child: RrPhotoThumb(key: ValueKey(id), rrFileId: id, size: 84, onRemove: () => set(() => keep.remove(id))),
+                  ),
+                for (final p in added) RrPhotoThumb(key: ValueKey(p), path: p, size: 84, onRemove: () => set(() => added = [...added]..remove(p))),
+              ]),
+              if (keep.length < all.length)
+                TextButton(
+                  onPressed: () => set(() { keep..clear()..addAll(all); }),
+                  child: Text(l10n.rrVehicleUndoRemove(all.length - keep.length)),
                 ),
               if (added.isNotEmpty) Text(l10n.rrVehicleNewPhotos(added.length), style: RrTone.body(size: 13.5)),
               Align(
@@ -697,10 +774,11 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
             editTip: l10n.rrCompanyAddPaper,
             [
               if (papers.isEmpty) _Empty(none),
-              for (var i = 0; i < papers.length; i++)
+              for (var i = 0; i < papers.length; i++) ...[
                 _Line('${papers[i]['id_name'] ?? ''}', '${papers[i]['number'] ?? ''}',
-                    note: (papers[i]['photo_count'] ?? 0) == 0 ? l10n.rrVehicleNoPhoto : l10n.rrVehiclePhotoCount(papers[i]['photo_count'] as int),
-                    onEdit: on(() => _editPaper(i))),
+                    note: (papers[i]['photo_count'] ?? 0) == 0 ? l10n.rrVehicleNoPhoto : null, onEdit: on(() => _editPaper(i))),
+                _Thumbs([for (final ph in (papers[i]['photos'] as List? ?? []).cast<Map>()) ph['file_id'] as String?]),
+              ],
             ]),
         _Section(
             l10n.rrVehicleSectionInsurance,
@@ -711,13 +789,13 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
                     _Line(l10n.rrVehiclePolicyNumber, '${ins['policy_number'] ?? ''}'),
                     _Line(l10n.rrVehicleInsuredBy, (ins['insured_by'] as Map?)?['name'] as String? ?? ''),
                     _Line(l10n.rrVehicleValidTill, rrShortDate(ins['expiry_date'])),
-                    _Line(l10n.rrVehicleDeclaredValue, [_num(ins['main_declared_value']), ins['currency'] ?? ''].join(' ').trim(),
-                        note: (ins['photo_count'] ?? 0) == 0 ? null : l10n.rrVehiclePhotoCount(ins['photo_count'] as int)),
+                    _Line(l10n.rrVehicleDeclaredValue, [_num(ins['main_declared_value']), ins['currency'] ?? ''].join(' ').trim()),
+                    _Thumbs([for (final id in (ins['photo_ids'] as List? ?? [])) id as String?]),
                   ]),
         _Section(l10n.rrVehicleSectionCrew, onEdit: on(_editCrew),
             crew.isEmpty ? [_Empty(none)] : [for (final c in crew) _Line('${c['position'] ?? ''}', _personText(c['person'] as Map?))]),
         _Section(l10n.rrVehicleSectionPhotos, onEdit: on(_editGallery), [
-          _Empty((v['gallery_count'] ?? 0) == 0 ? none : l10n.rrVehiclePhotoCount(v['gallery_count'] as int)),
+          if ((v['gallery_ids'] as List? ?? []).isEmpty) _Empty(none) else _Thumbs([for (final id in v['gallery_ids'] as List) id as String?], size: 84),
         ]),
       ],
     );
@@ -802,6 +880,23 @@ class _Line extends StatelessWidget {
             ),
         ]),
       );
+}
+
+/// The uploaded photos of a paper / the insurance / the gallery, as thumbnails (tap = full screen; user 2026-12-11).
+class _Thumbs extends StatelessWidget {
+  final List<String?> ids;
+  final double size;
+  const _Thumbs(this.ids, {this.size = 64});
+
+  @override
+  Widget build(BuildContext context) {
+    final list = ids.whereType<String>().where((s) => s.isNotEmpty).toList();
+    if (list.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(left: 128, top: 2, bottom: 8),
+      child: Wrap(spacing: 10, runSpacing: 10, children: [for (final id in list) RrPhotoThumb(key: ValueKey(id), rrFileId: id, size: size)]),
+    );
+  }
 }
 
 class _Empty extends StatelessWidget {

@@ -481,7 +481,7 @@ async def edit_vehicle_insurance(
     insured_by_company_id: str = Form(...),
     expiry_date: _date = Form(..., description="The day the policy ends (YYYY-MM-DD), today or later"),
     main_declared_value: float = Form(..., ge=0),
-    currency: Literal["INR", "USD"] = Form(...),
+    currency: Literal["INR"] = Form("INR", description="INR only (user 2026-12-11)"),
     files: list[UploadFile] = File(default=[]),
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):

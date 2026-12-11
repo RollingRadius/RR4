@@ -77,9 +77,18 @@ class _RrCompanyEditScreenState extends ConsumerState<RrCompanyEditScreen> {
     }
   }
 
-  void _say(String text, {bool error = false}) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text), backgroundColor: error ? RrTone.error : null, behavior: SnackBarBehavior.floating));
+  /// While an edit sheet is open its errors show inside it (a snack bar would be hidden behind the sheet; user 2026-12-11).
+  void Function(String)? _sheetError;
+
+  void _say(String text, {bool error = false}) {
+    if (error && _sheetError != null) {
+      _sheetError!(text);
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text), backgroundColor: error ? RrTone.error : null, behavior: SnackBarBehavior.floating));
+  }
 
   Future<bool> _sure(String question) async =>
       await showDialog<bool>(
@@ -100,14 +109,18 @@ class _RrCompanyEditScreenState extends ConsumerState<RrCompanyEditScreen> {
       true;
 
   /// A bottom sheet with a form; [onSave] returns true to close it.
-  Future<void> _sheet(String title, Widget Function(StateSetter set) body, Future<bool> Function() onSave, {Widget? extra}) =>
-      showModalBottomSheet<void>(
+  Future<void> _sheet(String title, Widget Function(StateSetter set) body, Future<bool> Function() onSave, {Widget? extra}) {
+    String? err;
+    return showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
         showDragHandle: true,
         backgroundColor: Colors.white,
         builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
           final l10n = AppLocalizations.of(ctx);
+          _sheetError = (m) {
+            if (ctx.mounted) set(() => err = m);
+          };
           return Padding(
             padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
             child: SingleChildScrollView(
@@ -115,7 +128,18 @@ class _RrCompanyEditScreenState extends ConsumerState<RrCompanyEditScreen> {
                 Text(title, style: RrTone.title(size: 17)),
                 const SizedBox(height: 16),
                 body(set),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
+                if (err != null)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                    decoration: BoxDecoration(color: const Color(0xFFFDECEA), borderRadius: BorderRadius.circular(10)),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Icon(Icons.error_outline, color: RrTone.error, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(err!, style: RrTone.body(size: 13.5, color: RrTone.error, weight: FontWeight.w600))),
+                    ]),
+                  ),
                 if (extra != null) Align(alignment: Alignment.centerLeft, child: extra),
                 Row(children: [
                   const Spacer(),
@@ -124,6 +148,7 @@ class _RrCompanyEditScreenState extends ConsumerState<RrCompanyEditScreen> {
                   FilledButton(
                     style: FilledButton.styleFrom(backgroundColor: RrTone.orange),
                     onPressed: () async {
+                      set(() => err = null);
                       if (await onSave() && ctx.mounted) Navigator.pop(ctx);
                     },
                     child: Text(l10n.commonSave),
@@ -133,7 +158,8 @@ class _RrCompanyEditScreenState extends ConsumerState<RrCompanyEditScreen> {
             ),
           );
         }),
-      );
+      ).whenComplete(() => _sheetError = null);
+  }
 
   InputDecoration _dec(String label) => InputDecoration(
         labelText: label,
@@ -179,8 +205,14 @@ class _RrCompanyEditScreenState extends ConsumerState<RrCompanyEditScreen> {
         _drop(l10n.rrCompanyFieldFunction, fn, rrCompanyFunctions, (v) => v, (v) => set(() => fn = v)),
       ]),
       () async {
-        if (name.text.trim().isEmpty) {
-          _say(l10n.rrQuickAddCompanyNameRequired, error: true);
+        final site = web.text.replaceAll(' ', ''), mail = email.text.replaceAll(' ', '');
+        final problems = [                                        // RR web's profile form + RR's email rule
+          if (name.text.trim().isEmpty) l10n.rrQuickAddCompanyNameRequired,
+          if (site.isNotEmpty && !_website.hasMatch(site)) l10n.rrCheckWebsite,
+          if (mail.isNotEmpty && !_email.hasMatch(mail)) l10n.rrCheckEmail,
+        ];
+        if (problems.isNotEmpty) {
+          _say(problems.join(String.fromCharCode(10)), error: true);
           return false;
         }
         return _save(() => ref.read(rrSyncApiProvider).editRrCompanyDetails(_id, {
@@ -207,11 +239,26 @@ class _RrCompanyEditScreenState extends ConsumerState<RrCompanyEditScreen> {
     final holder = TextEditingController(text: paper?['id_holder_name'] as String? ?? '');
     String? front, back;
     var removeBack = false;
-    final hasBack = (paper?['photos'] as List? ?? []).any((p) => (p as Map)['side'] == 'Back' && p['photo'] != null);
-    Widget photo(String label, String? picked, VoidCallback onPick) => Row(children: [
-          Expanded(child: Text(picked == null ? label : '$label: ${l10n.rrCompanyPhotoPicked}', style: RrTone.body(size: 13.5))),
-          TextButton.icon(onPressed: onPick, icon: const Icon(Icons.photo_outlined), label: Text(l10n.rrCompanyPickPhoto)),
-        ]);
+    String? saved(String side) {
+      final ph = (paper?['photos'] as List? ?? []).cast<Map>().where((p) => (p['side'] ?? 'Front') == side && p['photo'] != null).firstOrNull;
+      final f = ph?['photo'];
+      return f is Map ? f['_id'] as String? : f as String?;               // RR sends the file id, or the embedded file
+    }
+    final frontSaved = saved('Front'), backSaved = saved('Back');
+    final hasBack = backSaved != null;
+    Widget photo(String label, String? picked, String? savedId, VoidCallback onPick) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(children: [
+            if (picked != null || savedId != null) ...[
+              RrPhotoThumb(key: ValueKey(picked ?? savedId), path: picked, rrFileId: picked == null ? savedId : null),
+              const SizedBox(width: 12),
+            ],
+            Expanded(
+                child: Text(picked != null ? '$label: ${l10n.rrCompanyPhotoPicked}' : savedId != null ? '$label: ${l10n.rrVehiclePhotoKept}' : label,
+                    style: RrTone.body(size: 13.5))),
+            TextButton.icon(onPressed: onPick, icon: const Icon(Icons.photo_outlined), label: Text(l10n.rrCompanyPickPhoto)),
+          ]),
+        );
     await _sheet(
       paper == null ? l10n.rrCompanyAddPaper : '${l10n.commonEdit}: ${paper['id_name']}',
       (set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -225,11 +272,11 @@ class _RrCompanyEditScreenState extends ConsumerState<RrCompanyEditScreen> {
         const SizedBox(height: 12),
         TextField(controller: holder, decoration: _dec(l10n.rrCompanyPaperHolder), inputFormatters: [LengthLimitingTextInputFormatter(200)]),
         const SizedBox(height: 8),
-        photo('${l10n.rrCompanyPaperFront}${paper == null ? ' *' : ''}', front, () async {
+        photo('${l10n.rrCompanyPaperFront}${paper == null ? ' *' : ''}', front, frontSaved, () async {
           final p = await _pickPhoto();
           if (p != null) set(() => front = p);
         }),
-        photo(l10n.rrCompanyPaperBack, back, () async {
+        photo(l10n.rrCompanyPaperBack, back, removeBack && back == null ? null : backSaved, () async {
           final p = await _pickPhoto();
           if (p != null) set(() { back = p; removeBack = false; });
         }),
@@ -242,9 +289,21 @@ class _RrCompanyEditScreenState extends ConsumerState<RrCompanyEditScreen> {
           ),
       ]),
       () async {
-        if (type == null || number.text.trim().isEmpty) return false;
-        if (paper == null && front == null) {
-          _say(l10n.rrCompanyFrontMissing, error: true);
+        final n = number.text.trim().toUpperCase();
+        final problems = [                                        // RR's company paper rules (rrbc-api companies hooks)
+          if (type == null) l10n.rrCheckPaperType,
+          if (n.isEmpty)
+            l10n.rrCheckNumber
+          else if (type == 'PAN' && !RegExp(r'^[A-Z]{5}[0-9]{4}[A-Z]$').hasMatch(n))
+            l10n.rrCheckPan
+          else if (type == 'GST' && n.length != 15)
+            l10n.rrCheckGst
+          else if (type == 'FSSAI' && !RegExp(r'^\d{14}$').hasMatch(n))
+            l10n.rrCheckFssai,
+          if (paper == null && front == null) l10n.rrCompanyFrontMissing,
+        ];
+        if (problems.isNotEmpty) {
+          _say(problems.join(String.fromCharCode(10)), error: true);
           return false;
         }
         return _save(() => ref.read(rrSyncApiProvider).saveRrCompanyPaper(_id, etag: _etag, idName: type!,
@@ -322,8 +381,12 @@ class _RrCompanyEditScreenState extends ConsumerState<RrCompanyEditScreen> {
       ]),
       () async {
         final placeId = type == 'City' ? cityId : stateId;
-        if (placeId == null) {
-          _say(type == 'City' ? l10n.rrCompanyPickCity : l10n.rrCompanyPickState, error: true);
+        final problems = [                                        // RR web's place form (pin: RR web's pin pattern)
+          if (placeId == null) type == 'City' ? l10n.rrCompanyPickCity : l10n.rrCompanyPickState,
+          if (pin.text.trim().isNotEmpty && !RegExp(r'^[1-9][0-9]{2}\s?[0-9]{3}$').hasMatch(pin.text.trim())) l10n.rrCheckPin,
+        ];
+        if (problems.isNotEmpty) {
+          _say(problems.join(String.fromCharCode(10)), error: true);
           return false;
         }
         final body = {
@@ -359,7 +422,10 @@ class _RrCompanyEditScreenState extends ConsumerState<RrCompanyEditScreen> {
         _drop('${l10n.rrCompanyWorkerPosition} *', position, rrWorkerPositions, (v) => _positionText(l10n, v), (v) => set(() => position = v ?? position)),
       ]),
       () async {
-        if (who.text.trim().isEmpty) return false;
+        if (who.text.trim().isEmpty) {
+          _say(l10n.rrCheckWorkerWho, error: true);
+          return false;
+        }
         return _save(() => ref.read(rrSyncApiProvider).addRrCompanyWorker(_id, place['location_id'] as String, who.text.trim(), position));
       },
     );
@@ -424,13 +490,20 @@ class _RrCompanyEditScreenState extends ConsumerState<RrCompanyEditScreen> {
       ]),
       () async {
         final out = <Map<String, String>>[];
+        final seen = <String>{};
+        final problems = <String>[];
         for (var i = 0; i < rows.length; i++) {
           final n = rows[i].$1.text.trim();
           if (!RegExp(r'^\d{10}$').hasMatch(n)) {
-            _say(l10n.rrCompanyPhoneTenDigits, error: true);
-            return false;
+            problems.add(l10n.rrCheckPhoneRow(i + 1));
+          } else if (!seen.add(n)) {
+            problems.add(l10n.rrCheckPhoneTwice(i + 1));
           }
           out.add({'number': n, 'for': fors[i]});
+        }
+        if (problems.isNotEmpty) {
+          _say(problems.join(String.fromCharCode(10)), error: true);
+          return false;
         }
         return _save(() => ref.read(rrSyncApiProvider).saveRrCompanyPhones(_id, _etag, out));
       },
@@ -548,6 +621,11 @@ class _RrCompanyEditScreenState extends ConsumerState<RrCompanyEditScreen> {
       _line(l10n.rrCompanyFieldWebsite, c['website_address'] as String? ?? ''),
       _line(l10n.rrCompanyFieldEmail, c['email'] as String? ?? ''),
       _line(l10n.rrCompanyLogo, c['logo_id'] == null ? l10n.rrCompanyLogoNone : l10n.rrCompanyLogoSet),
+      if (c['logo_id'] != null)
+        Padding(
+          padding: const EdgeInsets.only(left: 120, top: 4),
+          child: RrPhotoThumb(key: ValueKey(c['logo_id']), rrFileId: c['logo_id'] as String, size: 72),
+        ),
       if (_canEdit)
         Padding(
           padding: const EdgeInsets.only(top: 6),
@@ -567,10 +645,12 @@ class _RrCompanyEditScreenState extends ConsumerState<RrCompanyEditScreen> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('${p['id_name']}: ${p['number'] ?? ''}', style: RrTone.title(size: 14)),
-                Text([
-                  if ((p['id_holder_name'] as String? ?? '').isNotEmpty) p['id_holder_name'] as String,
-                  l10n.rrCompanyPaperPhotos((p['photos'] as List? ?? []).where((x) => (x as Map)['photo'] != null).length),
-                ].join(' · '), style: RrTone.body(size: 12.5)),
+                if ((p['id_holder_name'] as String? ?? '').isNotEmpty) Text(p['id_holder_name'] as String, style: RrTone.body(size: 12.5)),
+                const SizedBox(height: 6),
+                Wrap(spacing: 10, runSpacing: 10, children: [
+                  for (final ph in (p['photos'] as List? ?? []).cast<Map>())
+                    if (_fileId(ph['photo']) != null) RrPhotoThumb(key: ValueKey(_fileId(ph['photo'])), rrFileId: _fileId(ph['photo'])),
+                ]),
               ]),
             ),
             if (_canEdit) ...[
@@ -633,6 +713,13 @@ class _RrCompanyEditScreenState extends ConsumerState<RrCompanyEditScreen> {
       ]),
     );
   }
+
+  /// RR sends a photo as its file id or as the embedded file record.
+  static String? _fileId(dynamic photo) => photo is Map ? photo['_id'] as String? : photo as String?;
+
+  // RR web's website pattern (shared-validation.service.ts) and RR's email pattern (rrbc-api settings.py).
+  static final _website = RegExp(r'^((ftp|http|https):\/\/)?(www.)?[a-zA-Z0-9_-]+(\.[a-zA-Z]{2,3})+((\/)[\w#]+)*(\/\w+\?[a-zA-Z0-9_]+=\w+(&[a-zA-Z0-9_]+=\w+)*)?$');
+  static final _email = RegExp(r'^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$');
 
   static String _who(Map? p) {
     if (p == null) return '';

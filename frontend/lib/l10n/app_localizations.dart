@@ -13382,6 +13382,192 @@ abstract class AppLocalizations {
   /// **'Up to 6 photos'**
   String get rrVehiclePhotosMax;
 
+  /// Edit vehicle - insurance check (RR web's insurance form rules)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the policy number'**
+  String get rrInsuranceNeedPolicy;
+
+  /// Edit vehicle - insurance check (RR web's insurance form rules)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the insurance company'**
+  String get rrInsuranceNeedCompany;
+
+  /// Edit vehicle - insurance check (RR web's insurance form rules)
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the insurance company from the list (typing the name is not enough)'**
+  String get rrInsurancePickCompany;
+
+  /// Edit vehicle - insurance check (RR web's insurance form rules)
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the date the insurance is valid till (today or later)'**
+  String get rrInsuranceNeedDate;
+
+  /// Edit vehicle - insurance check (RR web's insurance form rules)
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the declared value (0 or more)'**
+  String get rrInsuranceNeedValue;
+
+  /// RR records edit-sheet check message: rrCheckCapacity
+  ///
+  /// In en, this message translates to:
+  /// **'Carrying capacity must be 100 to 70000'**
+  String get rrCheckCapacity;
+
+  /// RR records edit-sheet check message: rrCheckLength
+  ///
+  /// In en, this message translates to:
+  /// **'Body length must be 4 to 64 feet'**
+  String get rrCheckLength;
+
+  /// RR records edit-sheet check message: rrCheckHeight
+  ///
+  /// In en, this message translates to:
+  /// **'Body height must be 4 to 30 feet'**
+  String get rrCheckHeight;
+
+  /// RR records edit-sheet check message: rrCheckModelEnter
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the engine model'**
+  String get rrCheckModelEnter;
+
+  /// RR records edit-sheet check message: rrCheckModelPick
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the engine model from the list (typing the name is not enough)'**
+  String get rrCheckModelPick;
+
+  /// RR records edit-sheet check message: rrCheckEngineNumber
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the engine number'**
+  String get rrCheckEngineNumber;
+
+  /// RR records edit-sheet check message: rrCheckRowCity
+  ///
+  /// In en, this message translates to:
+  /// **'Place {n}: pick the city from the list'**
+  String rrCheckRowCity(int n);
+
+  /// RR records edit-sheet check message: rrCheckRowState
+  ///
+  /// In en, this message translates to:
+  /// **'Place {n}: pick the state from the list'**
+  String rrCheckRowState(int n);
+
+  /// RR records edit-sheet check message: rrCheckRowTwice
+  ///
+  /// In en, this message translates to:
+  /// **'Place {n} is already in the list'**
+  String rrCheckRowTwice(int n);
+
+  /// RR records edit-sheet check message: rrCheckPersonEnter
+  ///
+  /// In en, this message translates to:
+  /// **'Person {n}: enter a name or phone number and pick from the list'**
+  String rrCheckPersonEnter(int n);
+
+  /// RR records edit-sheet check message: rrCheckPersonPick
+  ///
+  /// In en, this message translates to:
+  /// **'Person {n}: pick the person from the list (typing is not enough)'**
+  String rrCheckPersonPick(int n);
+
+  /// RR records edit-sheet check message: rrCheckPersonTwice
+  ///
+  /// In en, this message translates to:
+  /// **'Person {n} is already in the crew'**
+  String rrCheckPersonTwice(int n);
+
+  /// RR records edit-sheet check message: rrCheckNumber
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the number'**
+  String get rrCheckNumber;
+
+  /// RR records edit-sheet check message: rrCheckRc
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid RC number: it needs both letters and digits, like RJ14TC0022'**
+  String get rrCheckRc;
+
+  /// RR records edit-sheet check message: rrCheckWebsite
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid website, like www.company.com'**
+  String get rrCheckWebsite;
+
+  /// RR records edit-sheet check message: rrCheckEmail
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid email, like name@company.com'**
+  String get rrCheckEmail;
+
+  /// RR records edit-sheet check message: rrCheckPaperType
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the paper type'**
+  String get rrCheckPaperType;
+
+  /// RR records edit-sheet check message: rrCheckPan
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid PAN: 5 letters, 4 digits, 1 letter, like ABCDE1234F'**
+  String get rrCheckPan;
+
+  /// RR records edit-sheet check message: rrCheckGst
+  ///
+  /// In en, this message translates to:
+  /// **'GST number must be 15 characters, like 09ABCDE1234F1Z5'**
+  String get rrCheckGst;
+
+  /// RR records edit-sheet check message: rrCheckFssai
+  ///
+  /// In en, this message translates to:
+  /// **'FSSAI number must be 14 digits'**
+  String get rrCheckFssai;
+
+  /// RR records edit-sheet check message: rrCheckPin
+  ///
+  /// In en, this message translates to:
+  /// **'Pin code must be 6 digits and not start with 0, like 208001'**
+  String get rrCheckPin;
+
+  /// RR records edit-sheet check message: rrCheckWorkerWho
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the worker\'s phone number or username'**
+  String get rrCheckWorkerWho;
+
+  /// RR records edit-sheet check message: rrCheckPhoneRow
+  ///
+  /// In en, this message translates to:
+  /// **'Phone {n} must be 10 digits'**
+  String rrCheckPhoneRow(int n);
+
+  /// RR records edit-sheet check message: rrCheckPhoneTwice
+  ///
+  /// In en, this message translates to:
+  /// **'Phone {n} is already in the list'**
+  String rrCheckPhoneTwice(int n);
+
+  /// RR records photo preview: rrPhotoOpen
+  ///
+  /// In en, this message translates to:
+  /// **'Open photo'**
+  String get rrPhotoOpen;
+
+  /// RR records photo preview: rrVehicleUndoRemove
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Bring back 1 removed photo} other{Bring back {count} removed photos}}'**
+  String rrVehicleUndoRemove(int count);
+
   /// Delete confirm text under RR web's 'Are you sure?'
   ///
   /// In en, this message translates to:

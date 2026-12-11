@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -303,4 +307,111 @@ class RrVerificationText extends StatelessWidget {
       Flexible(child: Text(value, overflow: TextOverflow.ellipsis, style: RrTone.body(size: 12, weight: FontWeight.w600, color: c))),
     ]);
   }
+}
+
+
+/// A photo thumbnail for the Edit sheets (user 2026-12-11: "cant see the picked photo, let the user preview it"): a photo
+/// just picked on the phone ([path]) or one already in RR web ([rrFileId], fetched through /api/rr/file-preview). Tap opens
+/// it full screen with zoom. A file that is not a picture (a PDF paper) shows a document icon.
+class RrPhotoThumb extends ConsumerStatefulWidget {
+  final String? path;
+  final String? rrFileId;
+  final double size;
+  final VoidCallback? onRemove;
+  const RrPhotoThumb({super.key, this.path, this.rrFileId, this.size = 64, this.onRemove});
+
+  @override
+  ConsumerState<RrPhotoThumb> createState() => _RrPhotoThumbState();
+}
+
+class _RrPhotoThumbState extends ConsumerState<RrPhotoThumb> {
+  Uint8List? _bytes;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetch();
+  }
+
+  @override
+  void didUpdateWidget(RrPhotoThumb old) {
+    super.didUpdateWidget(old);
+    if (old.rrFileId != widget.rrFileId) _fetch();
+  }
+
+  Future<void> _fetch() async {
+    final id = widget.rrFileId;
+    if (widget.path != null || id == null || id.isEmpty) return;
+    setState(() { _bytes = null; _failed = false; });
+    try {
+      final r = await ref.read(apiServiceProvider).dio.get('/api/rr/file-preview/$id', options: Options(responseType: ResponseType.bytes));
+      if (mounted) setState(() => _bytes = Uint8List.fromList(r.data as List<int>));
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  Widget _image(BoxFit fit) {
+    Widget doc(_, __, ___) => const Center(child: Icon(Icons.description_outlined, color: RrTone.slate));
+    if (widget.path != null) return Image.file(File(widget.path!), fit: fit, errorBuilder: doc);
+    if (_bytes != null) return Image.memory(_bytes!, fit: fit, errorBuilder: doc);
+    if (_failed) return const Center(child: Icon(Icons.broken_image_outlined, color: RrTone.slate));
+    return const Center(child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: RrTone.blue)));
+  }
+
+  void _open() => showDialog<void>(
+        context: context,
+        builder: (ctx) => Dialog.fullscreen(
+          backgroundColor: Colors.black,
+          child: Stack(children: [
+            Positioned.fill(child: InteractiveViewer(maxScale: 5, child: _image(BoxFit.contain))),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: SafeArea(
+                child: IconButton(
+                  tooltip: MaterialLocalizations.of(ctx).closeButtonTooltip,
+                  onPressed: () => Navigator.pop(ctx),
+                  icon: const Icon(Icons.close, color: Colors.white),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => Stack(clipBehavior: Clip.none, children: [
+        Semantics(
+          button: true,
+          label: AppLocalizations.of(context).rrPhotoOpen,
+          child: InkWell(
+            onTap: (widget.path != null || _bytes != null) ? _open : null,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              width: widget.size,
+              height: widget.size,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: RrTone.paper,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: RrTone.hairline),
+              ),
+              child: _image(BoxFit.cover),
+            ),
+          ),
+        ),
+        if (widget.onRemove != null)
+          Positioned(
+            top: -10,
+            right: -10,
+            child: IconButton(
+              tooltip: AppLocalizations.of(context).commonDelete,
+              visualDensity: VisualDensity.compact,
+              onPressed: widget.onRemove,
+              icon: const CircleAvatar(radius: 11, backgroundColor: RrTone.error, child: Icon(Icons.close, size: 14, color: Colors.white)),
+            ),
+          ),
+      ]);
 }

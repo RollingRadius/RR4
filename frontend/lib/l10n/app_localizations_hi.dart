@@ -7400,6 +7400,123 @@ class AppLocalizationsHi extends AppLocalizations {
   String get rrVehiclePhotosMax => 'ज़्यादा से ज़्यादा 6 फ़ोटो';
 
   @override
+  String get rrInsuranceNeedPolicy => 'पॉलिसी नंबर डालें';
+
+  @override
+  String get rrInsuranceNeedCompany => 'बीमा कंपनी डालें';
+
+  @override
+  String get rrInsurancePickCompany =>
+      'बीमा कंपनी सूची से चुनें (सिर्फ़ नाम टाइप करना काफ़ी नहीं)';
+
+  @override
+  String get rrInsuranceNeedDate =>
+      'बीमा कब तक वैध है, वह तारीख़ चुनें (आज या बाद की)';
+
+  @override
+  String get rrInsuranceNeedValue => 'घोषित मूल्य डालें (0 या ज़्यादा)';
+
+  @override
+  String get rrCheckCapacity => 'भार क्षमता 100 से 70000 के बीच होनी चाहिए';
+
+  @override
+  String get rrCheckLength => 'बॉडी की लंबाई 4 से 64 फ़ीट होनी चाहिए';
+
+  @override
+  String get rrCheckHeight => 'बॉडी की ऊंचाई 4 से 30 फ़ीट होनी चाहिए';
+
+  @override
+  String get rrCheckModelEnter => 'इंजन मॉडल डालें';
+
+  @override
+  String get rrCheckModelPick =>
+      'इंजन मॉडल सूची से चुनें (सिर्फ़ नाम टाइप करना काफ़ी नहीं)';
+
+  @override
+  String get rrCheckEngineNumber => 'इंजन नंबर डालें';
+
+  @override
+  String rrCheckRowCity(int n) {
+    return 'जगह $n: सूची से शहर चुनें';
+  }
+
+  @override
+  String rrCheckRowState(int n) {
+    return 'जगह $n: सूची से राज्य चुनें';
+  }
+
+  @override
+  String rrCheckRowTwice(int n) {
+    return 'जगह $n सूची में पहले से है';
+  }
+
+  @override
+  String rrCheckPersonEnter(int n) {
+    return 'व्यक्ति $n: नाम या फ़ोन नंबर डालकर सूची से चुनें';
+  }
+
+  @override
+  String rrCheckPersonPick(int n) {
+    return 'व्यक्ति $n: सूची से व्यक्ति चुनें (सिर्फ़ टाइप करना काफ़ी नहीं)';
+  }
+
+  @override
+  String rrCheckPersonTwice(int n) {
+    return 'व्यक्ति $n क्रू में पहले से है';
+  }
+
+  @override
+  String get rrCheckNumber => 'नंबर डालें';
+
+  @override
+  String get rrCheckRc =>
+      'गलत RC नंबर: इसमें अक्षर और अंक दोनों चाहिए, जैसे RJ14TC0022';
+
+  @override
+  String get rrCheckWebsite => 'सही वेबसाइट डालें, जैसे www.company.com';
+
+  @override
+  String get rrCheckEmail => 'सही ईमेल डालें, जैसे name@company.com';
+
+  @override
+  String get rrCheckPaperType => 'कागज़ का प्रकार चुनें';
+
+  @override
+  String get rrCheckPan => 'गलत PAN: 5 अक्षर, 4 अंक, 1 अक्षर, जैसे ABCDE1234F';
+
+  @override
+  String get rrCheckGst =>
+      'GST नंबर 15 अक्षरों का होना चाहिए, जैसे 09ABCDE1234F1Z5';
+
+  @override
+  String get rrCheckFssai => 'FSSAI नंबर 14 अंकों का होना चाहिए';
+
+  @override
+  String get rrCheckPin =>
+      'पिन कोड 6 अंकों का हो और 0 से शुरू न हो, जैसे 208001';
+
+  @override
+  String get rrCheckWorkerWho => 'वर्कर का फ़ोन नंबर या यूज़रनेम डालें';
+
+  @override
+  String rrCheckPhoneRow(int n) {
+    return 'फ़ोन $n 10 अंकों का होना चाहिए';
+  }
+
+  @override
+  String rrCheckPhoneTwice(int n) {
+    return 'फ़ोन $n सूची में पहले से है';
+  }
+
+  @override
+  String get rrPhotoOpen => 'फ़ोटो खोलें';
+
+  @override
+  String rrVehicleUndoRemove(int count) {
+    return 'हटाई गई $count फ़ोटो वापस लाएं';
+  }
+
+  @override
   String rrVehicleDeleteQuestion(String rc) {
     return 'RR web में वाहन $rc हटाएं?';
   }

@@ -7433,6 +7433,130 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rrVehiclePhotosMax => 'Up to 6 photos';
 
   @override
+  String get rrInsuranceNeedPolicy => 'Enter the policy number';
+
+  @override
+  String get rrInsuranceNeedCompany => 'Enter the insurance company';
+
+  @override
+  String get rrInsurancePickCompany =>
+      'Pick the insurance company from the list (typing the name is not enough)';
+
+  @override
+  String get rrInsuranceNeedDate =>
+      'Pick the date the insurance is valid till (today or later)';
+
+  @override
+  String get rrInsuranceNeedValue => 'Enter the declared value (0 or more)';
+
+  @override
+  String get rrCheckCapacity => 'Carrying capacity must be 100 to 70000';
+
+  @override
+  String get rrCheckLength => 'Body length must be 4 to 64 feet';
+
+  @override
+  String get rrCheckHeight => 'Body height must be 4 to 30 feet';
+
+  @override
+  String get rrCheckModelEnter => 'Enter the engine model';
+
+  @override
+  String get rrCheckModelPick =>
+      'Pick the engine model from the list (typing the name is not enough)';
+
+  @override
+  String get rrCheckEngineNumber => 'Enter the engine number';
+
+  @override
+  String rrCheckRowCity(int n) {
+    return 'Place $n: pick the city from the list';
+  }
+
+  @override
+  String rrCheckRowState(int n) {
+    return 'Place $n: pick the state from the list';
+  }
+
+  @override
+  String rrCheckRowTwice(int n) {
+    return 'Place $n is already in the list';
+  }
+
+  @override
+  String rrCheckPersonEnter(int n) {
+    return 'Person $n: enter a name or phone number and pick from the list';
+  }
+
+  @override
+  String rrCheckPersonPick(int n) {
+    return 'Person $n: pick the person from the list (typing is not enough)';
+  }
+
+  @override
+  String rrCheckPersonTwice(int n) {
+    return 'Person $n is already in the crew';
+  }
+
+  @override
+  String get rrCheckNumber => 'Enter the number';
+
+  @override
+  String get rrCheckRc =>
+      'Invalid RC number: it needs both letters and digits, like RJ14TC0022';
+
+  @override
+  String get rrCheckWebsite => 'Enter a valid website, like www.company.com';
+
+  @override
+  String get rrCheckEmail => 'Enter a valid email, like name@company.com';
+
+  @override
+  String get rrCheckPaperType => 'Pick the paper type';
+
+  @override
+  String get rrCheckPan =>
+      'Invalid PAN: 5 letters, 4 digits, 1 letter, like ABCDE1234F';
+
+  @override
+  String get rrCheckGst =>
+      'GST number must be 15 characters, like 09ABCDE1234F1Z5';
+
+  @override
+  String get rrCheckFssai => 'FSSAI number must be 14 digits';
+
+  @override
+  String get rrCheckPin =>
+      'Pin code must be 6 digits and not start with 0, like 208001';
+
+  @override
+  String get rrCheckWorkerWho => 'Enter the worker\'s phone number or username';
+
+  @override
+  String rrCheckPhoneRow(int n) {
+    return 'Phone $n must be 10 digits';
+  }
+
+  @override
+  String rrCheckPhoneTwice(int n) {
+    return 'Phone $n is already in the list';
+  }
+
+  @override
+  String get rrPhotoOpen => 'Open photo';
+
+  @override
+  String rrVehicleUndoRemove(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Bring back $count removed photos',
+      one: 'Bring back 1 removed photo',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String rrVehicleDeleteQuestion(String rc) {
     return 'Delete vehicle $rc in RR web?';
   }
