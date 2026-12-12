@@ -76,12 +76,21 @@ class _RrSearchFieldState<T> extends State<RrSearchField<T>> {
         final items = await widget.search(q.trim());
         if (!mounted || myRequestId != _requestId) return;
         setState(() { _results = items; _loading = false; });
+        _showAboveKeyboard();
       } catch (_) {
         if (!mounted || myRequestId != _requestId) return;
         setState(() { _results = []; _loading = false; });
       }
     });
   }
+
+  /// In a scrolling form the matches open below the box, often behind the keyboard: scroll just enough to show them
+  /// (phone 2026-12-12). Does nothing when they are already in view.
+  void _showAboveKeyboard() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Scrollable.ensureVisible(context,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd, duration: const Duration(milliseconds: 200));
+      });
 
   @override
   void dispose() {

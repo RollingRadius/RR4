@@ -194,6 +194,7 @@ class _CreateEngineModelDialogState extends ConsumerState<CreateEngineModelDialo
   InputDecoration _box(String label) => InputDecoration(
         labelText: label,
         isDense: true,
+        errorMaxLines: 3,   // a half-width box cut its message off (phone 2026-12-12)
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
       );
 

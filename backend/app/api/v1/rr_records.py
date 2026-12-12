@@ -947,9 +947,9 @@ async def edit_company_phones(company_id: str, body: PhonesEdit, current_user: U
 
 class BookCounterEdit(BaseModel):
     etag: str = Field(min_length=1)
-    bilty: str = Field("", max_length=10)
-    challan: str = Field("", max_length=10)
-    invoice: str = Field("", max_length=30)
+    bilty: str | None = Field(None, max_length=10)          # None / left out = not changed; "" = cleared
+    challan: str | None = Field(None, max_length=10)
+    invoice: str | None = Field(None, max_length=30)
 
 
 @router.patch("/records/companies/{company_id}/book-counter", summary="Edit company: book counter (bilty / challan / invoice)")
@@ -957,7 +957,8 @@ async def edit_company_book_counter(company_id: str, body: BookCounterEdit, curr
                                     db: Session = Depends(get_db)):
     token = await _company_ctx(company_id, current_user, db)
     # RR web's exact keys ("book_counter.bilty" ...); RR accepts them and keeps book_counter.trip (checked on the local copy)
-    section = {f"book_counter.{k}": (getattr(body, k).strip() or None) for k in ("bilty", "challan", "invoice")}
+    # A cleared box is sent as "" like RR web does (user 2026-12-12); one that was empty already is not sent at all.
+    section = {f"book_counter.{k}": v.strip() for k in ("bilty", "challan", "invoice") if (v := getattr(body, k)) is not None}
     return await _patch_company(company_id, token, body.etag, section, "saving the book counter")
 
 

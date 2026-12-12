@@ -560,7 +560,7 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
                 search: (q) => runRrAction(context, ref, () => api.searchRrCompanies(q)),
                 itemLabel: (c) => c['name'] as String? ?? '',
                 onSelected: (c) => set(() {
-                  companyId = c['rr_company_id'] as String?;
+                  companyId = c['company_id'] as String?;
                   company.text = c['name'] as String? ?? '';
                 }),
                 onCleared: () => set(() => companyId = null),
@@ -719,7 +719,7 @@ class _RrVehicleDetailsScreenState extends ConsumerState<RrVehicleDetailsScreen>
     VoidCallback? on(VoidCallback f) => _busy ? null : f;
     final canAddPaper = _paperTypes.any((t) => t == 'Permit' || !papers.any((p) => p['id_name'] == t));
     return ListView(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(bottom: 24 + MediaQuery.viewPaddingOf(context).bottom),   // last section above the navigation bar
       children: [
         Container(
           color: RrTone.paper,

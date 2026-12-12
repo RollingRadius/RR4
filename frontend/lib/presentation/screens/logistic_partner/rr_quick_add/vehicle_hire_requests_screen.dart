@@ -423,7 +423,11 @@ class _ReviewRequestDialogState extends State<_ReviewRequestDialog> {
             const SizedBox(height: 6),
             _InfoRow(
               label: l10n.rrQuickAddRequestTimePeriod,
-              value: l10n.rrQuickAddDateRangeTo(_fmtDateTime(item['requested_start_date']), _fmtDateTime(item['requested_end_date'])),
+              value: item['requested_start_date'] == null && item['requested_end_date'] == null
+                  ? l10n.rrQuickAddNotSet
+                  : l10n.rrQuickAddDateRangeTo(
+                      item['requested_start_date'] == null ? '—' : _fmtDateTime(item['requested_start_date']),
+                      item['requested_end_date'] == null ? '—' : _fmtDateTime(item['requested_end_date'])),
             ),
             const Divider(height: 24),
             RadioListTile<String>(

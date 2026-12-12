@@ -466,14 +466,12 @@ class _RrCompanyEditScreenState extends ConsumerState<RrCompanyEditScreen> {
       l10n.rrCompanyCardPhones,
       (set) => Column(children: [
         for (var i = 0; i < rows.length; i++) ...[
+          // the number on its own line: beside the purpose, 10 digits did not fit (phone 2026-12-12)
           Row(children: [
             Expanded(
-              flex: 5,
               child: TextField(controller: rows[i].$1, keyboardType: TextInputType.phone, decoration: _dec('+91'),
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(10)]),
             ),
-            const SizedBox(width: 8),
-            Expanded(flex: 6, child: _drop(l10n.rrCompanyPhoneFor, fors[i], rrPhoneFor, (v) => _phoneForText(l10n, v), (v) => set(() => fors[i] = v ?? fors[i]))),
             IconButton(
               tooltip: l10n.commonDelete,
               onPressed: () => set(() { rows.removeAt(i); fors.removeAt(i); }),
@@ -481,6 +479,8 @@ class _RrCompanyEditScreenState extends ConsumerState<RrCompanyEditScreen> {
             ),
           ]),
           const SizedBox(height: 10),
+          _drop(l10n.rrCompanyPhoneFor, fors[i], rrPhoneFor, (v) => _phoneForText(l10n, v), (v) => set(() => fors[i] = v ?? fors[i])),
+          const Divider(height: 24),
         ],
         Align(
           alignment: Alignment.centerLeft,
@@ -534,8 +534,16 @@ class _RrCompanyEditScreenState extends ConsumerState<RrCompanyEditScreen> {
         const SizedBox(height: 12),
         TextField(controller: invoice, decoration: _dec(l10n.rrCompanyInvoice), inputFormatters: [LengthLimitingTextInputFormatter(30)]),
       ]),
-      () => _save(() => ref.read(rrSyncApiProvider).saveRrCompanyBookCounter(_id, _etag,
-          bilty: bilty.text.trim(), challan: challan.text.trim(), invoice: invoice.text.trim())),
+      () {
+        // As RR web: a cleared box sends '', one that was empty already is left out (null here) and stays as RR has it.
+        String? sent(String key, TextEditingController c) {
+          final t = c.text.trim();
+          return t.isEmpty && bc[key] == null ? null : t;
+        }
+
+        return _save(() => ref.read(rrSyncApiProvider).saveRrCompanyBookCounter(_id, _etag,
+            bilty: sent('bilty', bilty), challan: sent('challan', challan), invoice: sent('invoice', invoice)));
+      },
     );
   }
 
@@ -576,7 +584,7 @@ class _RrCompanyEditScreenState extends ConsumerState<RrCompanyEditScreen> {
               ? const Center(child: CircularProgressIndicator(color: RrTone.blue))
               : RefreshIndicator(
                   onRefresh: _load,
-                  child: ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 32), children: [
+                  child: ListView(padding: EdgeInsets.fromLTRB(12, 12, 12, 32 + MediaQuery.viewPaddingOf(context).bottom), children: [
                     _profile(c, l10n),
                     _papers(c, l10n),
                     _places(c, l10n),

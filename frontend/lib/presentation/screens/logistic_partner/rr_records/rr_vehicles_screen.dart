@@ -427,7 +427,7 @@ class _VehicleFilterSheetState extends State<_VehicleFilterSheet> {
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewPaddingOf(context).bottom),   // buttons above the navigation bar (phone 2026-12-12)
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           Text(l10n.rrVehiclesFilters, style: RrTone.title(size: 18)),
           const SizedBox(height: 16),

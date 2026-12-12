@@ -351,9 +351,13 @@ class RrSyncApi {
       _map(await _apiService.dio.put('${_co(companyId)}/phone-numbers', data: {'etag': etag, 'rows': rows}));
 
   Future<Map<String, dynamic>> saveRrCompanyBookCounter(String companyId, String etag,
-          {required String bilty, required String challan, required String invoice}) async =>
-      _map(await _apiService.dio.patch('${_co(companyId)}/book-counter',
-          data: {'etag': etag, 'bilty': bilty, 'challan': challan, 'invoice': invoice}));
+          {String? bilty, String? challan, String? invoice}) async =>   // null = not changed, '' = cleared
+      _map(await _apiService.dio.patch('${_co(companyId)}/book-counter', data: {
+        'etag': etag,
+        if (bilty != null) 'bilty': bilty,
+        if (challan != null) 'challan': challan,
+        if (invoice != null) 'invoice': invoice,
+      }));
 
   Future<Map<String, dynamic>> saveRrCompanySurge(String companyId, String etag, double? rate) async =>
       _map(await _apiService.dio.patch('${_co(companyId)}/surge-charge', data: {'etag': etag, 'surge_charge_rate': rate}));
