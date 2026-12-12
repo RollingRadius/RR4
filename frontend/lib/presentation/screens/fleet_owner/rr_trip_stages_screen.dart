@@ -707,82 +707,92 @@ class _RrTripStagesScreenState extends ConsumerState<RrTripStagesScreen> {
           // The single top-right AppBar sync icon + the post-Stage-5 "Sync
           // Now" prompt are the only sync entry points now.
           Expanded(
-            child: _editingStage != null
-                ? _buildEditForm(_editingStage!)
-                : _stage5Done
-                    ? _Stage4CompleteView(
-                        trip: _trip,
-                        onDone: () => Navigator.of(context).pop(),
-                        onSync: _triggerRrSync,
-                        syncing: _syncing,
-                        readOnly: _readOnly,
-                      )
-                    : _stage4Done
-                        ? _Stage5Form(
-                            key: ValueKey('s5_${_trip.id}_$_tripFreshness'),
-                            trip: _trip,
-                            readOnly: _readOnly,
-                            onComplete: (updated) {
-                              setState(() {
-                                _trip = updated;
-                                _stage5Done = true;
-                                ref.read(tripProvider.notifier).patchTrip(updated);
-                              });
-                            },
-                          )
-                        : _showStage4
-                            ? _Stage4Form(
-                                key: ValueKey('s4_${_trip.id}_$_tripFreshness'),
-                                trip: _trip,
-                                readOnly: _readOnly,
-                                onComplete: (updated) {
-                                  setState(() {
-                                    _trip = updated;
-                                    _stage4Done = true;
+            // every stage's last button above the phone's navigation bar (user's phone 2026-12-12)
+            child: SafeArea(
+              top: false,
+              child: _editingStage != null
+                  ? _buildEditForm(_editingStage!)
+                  : _stage5Done
+                      ? _Stage4CompleteView(
+                          trip: _trip,
+                          onDone: () => Navigator.of(context).pop(),
+                          onSync: _triggerRrSync,
+                          syncing: _syncing,
+                          readOnly: _readOnly,
+                        )
+                      : _stage4Done
+                          ? _Stage5Form(
+                              key: ValueKey('s5_${_trip.id}_$_tripFreshness'),
+                              trip: _trip,
+                              readOnly: _readOnly,
+                              onComplete: (updated) {
+                                setState(() {
+                                  _trip = updated;
+                                  _stage5Done = true;
+                                  ref.read(tripProvider.notifier).patchTrip(updated);
+                                });
+                              },
+                            )
+                          : _showStage4
+                              ? _Stage4Form(
+                                  key: ValueKey('s4_${_trip.id}_$_tripFreshness'),
+                                  trip: _trip,
+                                  readOnly: _readOnly,
+                                  // Same form stays (no _tripFreshness++): without this the next refresh of the trips
+                                  // list looked like a newly finished stage and rebuilt the form back on the checklist.
+                                  onChecklistSaved: (updated) {
+                                    setState(() => _trip = updated);
                                     ref.read(tripProvider.notifier).patchTrip(updated);
-                                  });
-                                },
-                              )
-                            : stage == 3
-                                ? _CompletionView(
-                                    trip: _trip,
-                                    emptyWeightKg: state.emptyWeightKg,
-                                    emptyWeightUnit: state.emptyWeightUnit ?? 'kg',
-                                    loadedWeightKg: state.loadedWeightKg,
-                                    loadedWeightUnit: state.loadedWeightUnit ?? 'kg',
-                                    onDone: () => Navigator.of(context).pop(),
-                                    onNextStage: () => setState(() => _showStage4 = true),
-                                  )
-                                : stage == 0 && _skipS1ForFe
-                                    ? _Stage2Form(
-                                        key: ValueKey('s2_skip1_${_trip.id}_$_tripFreshness'),
-                                        providerKey: _providerKey,
-                                        trip: _trip,
-                                        readOnly: _readOnly,
-                                      )
-                                : stage == 0
-                                    ? (_trip.rrTripId == null
-                                        ? _Stage0LandingView(trip: _trip)
-                                        : _Stage1Form(
-                                            key: ValueKey('s1_${_trip.id}_$_tripFreshness'),
-                                            providerKey: _providerKey,
-                                            trip: _trip,
-                                            onEditDone: null,
-                                            readOnly: _readOnly,
-                                          ))
-                                    : stage == 1
-                                        ? _Stage2Form(
-                                            key: ValueKey('s2_${_trip.id}_$_tripFreshness'),
-                                            providerKey: _providerKey,
-                                            trip: _trip,
-                                            readOnly: _readOnly,
-                                          )
-                                        : _Stage3Form(
-                                                key: ValueKey('s3_${_trip.id}_$_tripFreshness'),
-                                                providerKey: _providerKey,
-                                                trip: _trip,
-                                                readOnly: _readOnly,
-                                              ),
+                                  },
+                                  onComplete: (updated) {
+                                    setState(() {
+                                      _trip = updated;
+                                      _stage4Done = true;
+                                      ref.read(tripProvider.notifier).patchTrip(updated);
+                                    });
+                                  },
+                                )
+                              : stage == 3
+                                  ? _CompletionView(
+                                      trip: _trip,
+                                      emptyWeightKg: state.emptyWeightKg,
+                                      emptyWeightUnit: state.emptyWeightUnit ?? 'kg',
+                                      loadedWeightKg: state.loadedWeightKg,
+                                      loadedWeightUnit: state.loadedWeightUnit ?? 'kg',
+                                      onDone: () => Navigator.of(context).pop(),
+                                      onNextStage: () => setState(() => _showStage4 = true),
+                                    )
+                                  : stage == 0 && _skipS1ForFe
+                                      ? _Stage2Form(
+                                          key: ValueKey('s2_skip1_${_trip.id}_$_tripFreshness'),
+                                          providerKey: _providerKey,
+                                          trip: _trip,
+                                          readOnly: _readOnly,
+                                        )
+                                  : stage == 0
+                                      ? (_trip.rrTripId == null
+                                          ? _Stage0LandingView(trip: _trip)
+                                          : _Stage1Form(
+                                              key: ValueKey('s1_${_trip.id}_$_tripFreshness'),
+                                              providerKey: _providerKey,
+                                              trip: _trip,
+                                              onEditDone: null,
+                                              readOnly: _readOnly,
+                                            ))
+                                      : stage == 1
+                                          ? _Stage2Form(
+                                              key: ValueKey('s2_${_trip.id}_$_tripFreshness'),
+                                              providerKey: _providerKey,
+                                              trip: _trip,
+                                              readOnly: _readOnly,
+                                            )
+                                          : _Stage3Form(
+                                                  key: ValueKey('s3_${_trip.id}_$_tripFreshness'),
+                                                  providerKey: _providerKey,
+                                                  trip: _trip,
+                                                  readOnly: _readOnly,
+                                                ),
+            ),
           ),
         ],
       ),
@@ -6357,8 +6367,10 @@ class _PodPdfCard extends StatelessWidget {
 class _Stage4Form extends ConsumerStatefulWidget {
   final TripModel trip;
   final void Function(TripModel updated) onComplete;
+  /// The exit checklist was saved (the trip is at Stage 4 now); the form itself goes on to its Diesel / Bilty step.
+  final void Function(TripModel updated)? onChecklistSaved;
   final bool readOnly;
-  const _Stage4Form({super.key, required this.trip, required this.onComplete, this.readOnly = false});
+  const _Stage4Form({super.key, required this.trip, required this.onComplete, this.onChecklistSaved, this.readOnly = false});
 
   @override
   ConsumerState<_Stage4Form> createState() => _Stage4FormState();
@@ -6548,7 +6560,7 @@ class _Stage4FormState extends ConsumerState<_Stage4Form> {
     setState(() => _checklistSubmitting = true);
     try {
       final dio = ref.read(dioProvider);
-      await dio.post('/api/trips/${widget.trip.id}/stage/4', data: {
+      final resp = await dio.post('/api/trips/${widget.trip.id}/stage/4', data: {
         'truck_moved':        _truckMoved,
         'security_verified':  _securityCheck,
         'bilty_checked':      _biltyChecked,
@@ -6556,7 +6568,13 @@ class _Stage4FormState extends ConsumerState<_Stage4Form> {
         'material_checked':   _materialChecked,
         'vehicle_exit_datetime': _vehicleExitDatetime!.toUtc().toIso8601String(),
       });
-      if (mounted) setState(() { _checklistSubmitting = false; _showDiesel = true; });
+      final updated = TripModel.fromJson(
+        (resp.data as Map<String, dynamic>)['trip'] as Map<String, dynamic>,
+      );
+      if (mounted) {
+        setState(() { _checklistSubmitting = false; _showDiesel = true; });
+        widget.onChecklistSaved?.call(updated);
+      }
     } catch (e) {
       if (mounted) {
         setState(() => _checklistSubmitting = false);
