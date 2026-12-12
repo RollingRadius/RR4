@@ -414,22 +414,21 @@ class _AddMarketVehicleScreenState extends ConsumerState<AddMarketVehicleScreen>
                   // ── Hiring Request Date ─────────────────────────────────
                   Text(l10n.rrQuickAddHiringRequestDate, style: _manrope(size: 13, color: _rrBlue)),
                   const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => _pickDateTime(isStart: true),
-                          child: Text(l10n.rrQuickAddFromLine(_fmtDateTime(_startDate)), style: _inter(size: 12)),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => _pickDateTime(isStart: false),
-                          child: Text(l10n.rrQuickAddToLine(_fmtDateTime(_endDate)), style: _inter(size: 12)),
-                        ),
-                      ),
-                    ],
+                  // one under the other: side by side, a date + time wrapped (phone 2026-12-12)
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      onPressed: () => _pickDateTime(isStart: true),
+                      child: Text(l10n.rrQuickAddFromLine(_fmtDateTime(_startDate)), style: _inter(size: 13)),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      onPressed: () => _pickDateTime(isStart: false),
+                      child: Text(l10n.rrQuickAddToLine(_fmtDateTime(_endDate)), style: _inter(size: 13)),
+                    ),
                   ),
                   const SizedBox(height: 28),
                   SizedBox(

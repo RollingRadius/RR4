@@ -448,22 +448,21 @@ class _ReviewRequestDialogState extends State<_ReviewRequestDialog> {
             ),
             if (_decision == 'Approved') ...[
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => _pickDate(isStart: true),
-                      child: Text(l10n.rrQuickAddStartLine(_fmtPicked(_start)), style: _inter(size: 12)),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => _pickDate(isStart: false),
-                      child: Text(l10n.rrQuickAddEndLine(_fmtPicked(_end)), style: _inter(size: 12)),
-                    ),
-                  ),
-                ],
+              // one under the other: side by side, a date + time wrapped onto three lines (phone 2026-12-12)
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: () => _pickDate(isStart: true),
+                  child: Text(l10n.rrQuickAddStartLine(_fmtPicked(_start)), style: _inter(size: 13)),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: () => _pickDate(isStart: false),
+                  child: Text(l10n.rrQuickAddEndLine(_fmtPicked(_end)), style: _inter(size: 13)),
+                ),
               ),
             ],
           ],
