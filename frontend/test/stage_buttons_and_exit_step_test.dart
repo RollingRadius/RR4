@@ -1,7 +1,9 @@
 // RR trip stages screen, two problems found on the user's phone (2026-12-12):
 // 1. the last button of every stage sat partly behind the phone's navigation bar;
 // 2. Stage 4: after the exit checklist was saved, the next refresh of the trips list threw the user back from the
-//    Diesel / Bilty step to the checklist.
+//    Diesel / Bilty step to the checklist;
+// 3. a saved Stage 4 showed its 5 ticks empty: opening it saved a draft, and a draft hid the saved ticks;
+// 4. only opening Stage 5 saved a draft too - a trip keeps ONE draft, so an unsent Stage 4 draft was lost.
 import 'dart:convert';
 import 'dart:io';
 
@@ -218,5 +220,61 @@ void main() {
     await _settle(tester);
     expect(dieselStep, findsOneWidget);
     await _close(tester);
+  });
+
+  // ------------------------------------------------------------------ the saved ticks
+  Finder ticked() => find.descendant(of: find.byType(AnimatedContainer), matching: find.byIcon(Icons.check_rounded));
+  bool canSave(WidgetTester tester) => tester.widget<ElevatedButton>(find.ancestor(
+      of: find.text(_t('stageS4TruckExits')), matching: find.bySubtype<ElevatedButton>())).onPressed != null;
+  final draft = {
+    'stage': 4, 'saved_at': '2026-12-12T12:24:33+00:00',
+    'data': {'bilty_number': '4821', 'vehicle_exit_datetime': '2026-12-12T12:23:00.000Z'},
+  };
+  bool isDraft(String c) => c.startsWith('PATCH') && c.endsWith('/draft');
+
+  testWidgets('a saved Stage 4 shows its 5 ticks, also when a draft is there', (tester) async {
+    await _pump(tester, {..._tripAt(4), 'draft_data': draft}, initialStage: 3);
+    expect(ticked(), findsNWidgets(5));
+    expect(canSave(tester), isTrue);
+    await tester.tap(find.text(_t('stageS4DieselAndBilty')));
+    await _settle(tester);
+    expect(find.text('4821'), findsOneWidget, reason: 'the draft is still used for the rest');
+    await _close(tester);
+  });
+
+  testWidgets('only opening a saved Stage 4 saves no draft; typing a bilty number does', (tester) async {
+    final (calls, _) = await _pump(tester, {..._tripAt(4), 's4_bilty_synced': false}, initialStage: 3);
+    expect(ticked(), findsNWidgets(5));
+    await tester.pump(const Duration(seconds: 5));
+    await _settle(tester);
+    expect(calls.where(isDraft), isEmpty);
+    await tester.tap(find.text(_t('stageS4DieselAndBilty')));
+    await _settle(tester);
+    expect(find.text('5204'), findsOneWidget, reason: 'the saved bilty number');
+    await tester.enterText(find.text('5204'), '6301');
+    await tester.pump(const Duration(seconds: 2));
+    expect(calls.where(isDraft), hasLength(1));
+    await _close(tester);
+  });
+
+  testWidgets('Stage 4 not saved yet: a draft does not tick anything', (tester) async {
+    await _pump(tester, {..._tripAt(3), 'draft_data': draft}, initialStage: 3);
+    expect(ticked(), findsNothing);
+    expect(canSave(tester), isFalse);
+    await _close(tester);
+  });
+
+  testWidgets('only opening Stage 5 saves no draft (the Stage 4 draft stays); changing the halting charge does',
+      (tester) async {
+    final (calls, _) = await _pump(tester, {..._tripAt(4), 's5_halting_charge': 500.0, 'draft_data': draft}, initialStage: 4);
+    expect(find.text('500'), findsOneWidget, reason: 'the saved halting charge');
+    await tester.pump(const Duration(seconds: 5));
+    await _settle(tester);
+    expect(calls.where(isDraft), isEmpty);
+    await tester.enterText(find.text('500'), '650');
+    await tester.pump(const Duration(seconds: 2));
+    expect(calls.where(isDraft), hasLength(1));
+    await _close(tester);
+    expect(calls.where(isDraft), hasLength(1), reason: 'closing saves nothing more');
   });
 }

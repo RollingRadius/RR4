@@ -442,6 +442,16 @@ class TripModel {
           if (status == 'failed' || status == 'auth_required') (n, error),
       ];
 
+  /// RR refused the trip itself, or a stage of it.
+  bool get rrSyncFailed => rrSyncStatus == 'failed' || rrFailedStages.isNotEmpty;
+
+  /// The trip is in RR and everything saved here was sent. Stage 3 / 5 are looked at too: trips saved before
+  /// rr_unsent existed have no mark. (A Stage 2 without a loading slip has nothing to send.)
+  bool get rrAllSent =>
+      rrTripId != null && !rrUnsent && !rrSyncFailed &&
+      (currentStage < 3 || rrS3SyncStatus == 'synced') &&
+      (currentStage < 5 || rrSyncStatus == 'pod_synced');
+
   factory TripModel.fromJson(Map<String, dynamic> json) {
     return TripModel(
       id: json['id'] as String,

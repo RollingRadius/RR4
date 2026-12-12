@@ -841,6 +841,11 @@ class _RrTripCardState extends ConsumerState<RrTripCard> {
 
   Widget _buildStep1Tile() {
     final l10n = AppLocalizations.of(context);
+    final (syncText, syncColor, syncBg) = trip.rrSyncFailed
+        ? (l10n.stageRrSyncFailedTitle, const Color(0xFFBA1A1A), const Color(0xFFFFDAD6))
+        : trip.rrAllSent
+            ? (l10n.tripCardSyncedToRr, _done, _doneBg)
+            : (l10n.stageRrNotSyncedTitle, const Color(0xFFE65100), const Color(0xFFFFF3E0));
     return InkWell(
       onTap: () {
         setState(() => _tripInfoExpanded = !_tripInfoExpanded);
@@ -853,17 +858,21 @@ class _RrTripCardState extends ConsumerState<RrTripCard> {
           const SizedBox(width: 10),
           Expanded(child: Text(l10n.tripCardTripInfo,
               style: _manrope(size: 13, weight: FontWeight.w700, color: _onSurface))),
-          // Flexible: in Hindi at a large font on a narrow phone the badge did not fit next to the title.
-          Flexible(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: _doneBg,
-                borderRadius: BorderRadius.circular(20),
+          // Shares the row: in Hindi at a large font on a narrow phone the badge did not fit next to the title.
+          // Right-aligned in its half, so badge and arrow sit at the card's right edge (user, 2026-12-12).
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: syncBg,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(syncText,
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: _inter(size: 11, weight: FontWeight.w600, color: syncColor)),
               ),
-              child: Text(l10n.tripCardSyncedToRr,
-                  maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: _inter(size: 11, weight: FontWeight.w600, color: _done)),
             ),
           ),
           const SizedBox(width: 6),

@@ -6422,12 +6422,13 @@ class _Stage4FormState extends ConsumerState<_Stage4Form> {
     // Always land on the exit checklist first when (re-)opening this stage —
     // the diesel/bilty phase is reachable via the nav button below, not
     // auto-selected, so a completed checklist stays visible/editable.
+    // Filled first, then listened to (as Stage 1 / 3): else only opening the stage saved a draft.
+    _prefillFromDraft();
     _biltyNumberCtrl.addListener(() {
       _touchField('bilty_number');
       if (_biltyNumberError != null) setState(() => _biltyNumberError = null);
       _onCheckChanged();
     });
-    _prefillFromDraft();
   }
 
   void _prefillFromDraft() {
@@ -6438,17 +6439,19 @@ class _Stage4FormState extends ConsumerState<_Stage4Form> {
       if (v is String) _fieldAttributions[k] = v;
     });
 
+    // The checklist once Stage 4 was saved - also with a draft, which never holds the ticks.
+    if (trip.currentStage >= 4) {
+      _truckMoved      = trip.s4TruckMoved       ?? false;
+      _securityCheck   = trip.s4SecurityVerified  ?? false;
+      _biltyChecked    = trip.s4BiltyChecked      ?? false;
+      _weightChecked   = trip.s4WeightChecked     ?? false;
+      _materialChecked = trip.s4MaterialChecked   ?? false;
+    }
+
     final draft = trip.draftData;
     if (draft == null || draft['stage'] != 4) {
-      // No draft — prefill from the trip's saved data: the checklist once Stage 4 was saved, the values at any
-      // stage (RR web's values are pulled and saved before our trip reaches Stage 4).
-      if (trip.currentStage >= 4) {
-        _truckMoved      = trip.s4TruckMoved       ?? false;
-        _securityCheck   = trip.s4SecurityVerified  ?? false;
-        _biltyChecked    = trip.s4BiltyChecked      ?? false;
-        _weightChecked   = trip.s4WeightChecked     ?? false;
-        _materialChecked = trip.s4MaterialChecked   ?? false;
-      }
+      // No draft — prefill from the trip's saved data, at any stage (RR web's values are pulled and saved before
+      // our trip reaches Stage 4).
       if (trip.s4VehicleExitDatetime != null) {
         _vehicleExitDatetime = DateTime.tryParse(trip.s4VehicleExitDatetime!)?.toLocal();
       }
@@ -6459,7 +6462,7 @@ class _Stage4FormState extends ConsumerState<_Stage4Form> {
       return;
     }
     final d = draft['data'] as Map<String, dynamic>? ?? {};
-    // Checkboxes aren't drafted — restored as unchecked, user re-confirms them.
+    // Checkboxes aren't drafted — before Stage 4 was saved they stay unchecked, user re-confirms them.
     // Restore diesel bytes if saved in draft
     final b64  = d['diesel_bytes'] as String?;
     final name = d['diesel_name']  as String? ?? 'diesel_receipt.jpg';
@@ -7261,12 +7264,13 @@ class _Stage5FormState extends ConsumerState<_Stage5Form> {
   @override
   void initState() {
     super.initState();
+    // Filled first, then listened to (as Stage 1 / 3 / 4): else only opening the stage saved a draft.
+    _prefillFromDraft();
     _haltingChargeCtrl.addListener(() {
       _touchField('halting_charge');
       _debounce?.cancel();
       _debounce = Timer(const Duration(milliseconds: 1200), _saveDraft);
     });
-    _prefillFromDraft();
   }
 
   @override
