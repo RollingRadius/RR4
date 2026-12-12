@@ -947,7 +947,7 @@ async def edit_company_phones(company_id: str, body: PhonesEdit, current_user: U
 
 class BookCounterEdit(BaseModel):
     etag: str = Field(min_length=1)
-    bilty: str | None = Field(None, max_length=10)          # None / left out = not changed; "" = cleared
+    bilty: str | None = Field(None, max_length=10)          # None / left out = was empty already; "" = cleared
     challan: str | None = Field(None, max_length=10)
     invoice: str | None = Field(None, max_length=30)
 
@@ -957,8 +957,9 @@ async def edit_company_book_counter(company_id: str, body: BookCounterEdit, curr
                                     db: Session = Depends(get_db)):
     token = await _company_ctx(company_id, current_user, db)
     # RR web's exact keys ("book_counter.bilty" ...); RR accepts them and keeps book_counter.trip (checked on the local copy)
-    # A cleared box is sent as "" like RR web does (user 2026-12-12); one that was empty already is not sent at all.
-    section = {f"book_counter.{k}": v.strip() for k in ("bilty", "challan", "invoice") if (v := getattr(body, k)) is not None}
+    # All three are always sent, as RR web does: a cleared box "", one that was empty already null. A counter left out of
+    # the save gets RR's schema default ("CHALLAN10000" ...) - seen on RR test 2026-12-12.
+    section = {f"book_counter.{k}": v.strip() if (v := getattr(body, k)) is not None else None for k in ("bilty", "challan", "invoice")}
     return await _patch_company(company_id, token, body.etag, section, "saving the book counter")
 
 
